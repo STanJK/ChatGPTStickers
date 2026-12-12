@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "stickers": [
+    {
+      "id": "anon",
+      "meaning": "对离谱的言论报以天真傻笑；熟人语境中的无声吐槽",
+      "tags": [
+        "anon",
+        "傻笑",
+        "bruh",
+        "吐槽"
+      ],
+      "variants": {
+        "reaction": {
+          "path": "anon/reaction-q5.webp",
+          "sample": [
+            90,
+            74
+          ],
+          "display": [
+            90,
+            74
+          ],
+          "quality": 5,
+          "bytes": 316,
+          "sha256": "10393999e3c813b7c9e3b3c4ca5cda58248cb79fbc980bfcaa1d9175b09551a2"
+        }
+      }
+    },
+    {
+      "id": "anon2",
+      "meaning": "困惑、呆滞的微型反应",
+      "tags": [
+        "anon",
+        "困惑",
+        "无语"
+      ],
+      "source": "anon2/source.webp",
+      "variants": {
+        "reaction": {
+          "path": "anon2/reaction-q15.webp",
+          "sample": [
+            42,
+            44
+          ],
+          "display": [
+            71,
+            74
+          ],
+          "quality": 15,
+          "bytes": 190,
+          "sha256": "fd0e8fee15554cdf8c9a0ee4d7d2b68a3efc815bd40db71084899c4b19b94613"
+        },
+        "inline": {
+          "path": "anon2/inline-q12.webp",
+          "sample": [
+            24,
+            25
+          ],
+          "display": [
+            24,
+            25
+          ],
+          "quality": 12,
+          "bytes": 128,
+          "sha256": "7f367a1c48081f51afeaacd4a63f939572271cfac4f463f2e0fab1483dd49b55"
+        }
+      }
+    }
+  ]
+}

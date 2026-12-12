@@ -1,11 +1,15 @@
 # ChatGPTStickers
 
-原生聊天表情包低码率实验：优先减少模型输出 token，而不是追求纯 SVG。
+原生聊天表情包低码率实验：优化模型输出 token，而不是追求纯 SVG。
 
-- `tools/vector-sticker-kit/`: 早期曲线编译器（历史方案）。
-- `tools/webp_sticker.py`: 首选的低码率 WebP 编码工具。
-- `stickers/`: 小体积测试资源与语义索引。
-- `docs/HANDOFF.md`: 新会话接力说明。
-- `extension/`: 后续独立开发，当前不依赖浏览器扩展。
+- [接力文档](docs/HANDOFF.md)
+- tools/webp_sticker.py：低码率 WebP 编码、质量扫描、字节预算搜索及标准 SVG 输出。
+- tools/vector-sticker-kit/：早期曲线编译器，仅用于历史对照。
+- stickers/：已经验证的 316 / 190 / 128 B WebP 样本与语义索引。
+- extension/：后续独立开发，目前未实现。
 
-图像资源仅用于表情包技术实验，版权归原权利人。
+安装：python -m pip install -r requirements.txt
+
+    python tools/webp_sticker.py stickers/anon2/source.webp --height 25 --budget 128 --format svg
+
+图像版权归原权利人。发布及再分发前请确认授权。
