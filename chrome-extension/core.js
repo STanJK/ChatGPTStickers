@@ -16,15 +16,20 @@ const TAGPCore = (function buildCore(){
   function integer(x,lo,hi){num(x,lo,hi);if(!Number.isInteger(x))fail("integer required");return x}
   function str(x,max){if(typeof x!=="string"||Array.from(x).length>max||/[\u0000-\u001f\u007f]/.test(x))fail("invalid text");return x}
   const color=x=>{if(typeof x!=="string"||!/^#[0-9a-f]{6}$/i.test(x))fail("invalid color");return x.toLowerCase()};
-  const defaultState=Object.freeze({renderer:"crt",emoji:"",sticker:"",symbol:"",symbolLoop:false,spin:false,rotationSpeed:45,floatSpeed:.25,floatAmplitude:5,yaw:30,pitch:30,emotion:"neutral"});
-  const builtinIds=new Set(["crt","emoji","sticker"]);
+  const defaultState=Object.freeze({renderer:"crt",asset:"",emoji:"",sticker:"",symbol:"",symbolLoop:false,spin:false,rotationSpeed:45,floatSpeed:.25,floatAmplitude:5,yaw:30,pitch:30,emotion:"neutral"});
+  const builtinIds=new Set(["crt","emoji","sticker","vxl"]);
   const customId=/^[a-z][a-z0-9_-]{0,31}@[1-9][0-9]{0,5}$/;
   function parseTrailer(text){
     if(typeof text!=="string")return null;
-    const last=text.trimEnd().split(/\r?\n/).pop().trim();
-    if(!last.startsWith("TAGP/1 "))return null;
+    // JSON may span visual or actual line breaks; accept a complete final command only.
+    const lines=text.trimEnd().split(/\r?\n/);
+    let start=lines.length-1;
+    while(start>=0&&!/^\s*TAGP\/1\s+/.test(lines[start]))start--;
+    if(start<0)return null;
+    const last=lines.slice(start).join("\n").trim();
+    if(start<lines.length-1&&!last.endsWith("}"))return null;
     if(last.length>16384)fail("command too large");
-    const cmd=JSON.parse(last.slice(7));
+    const cmd=JSON.parse(last.replace(/^TAGP\/1\s+/,""));
     fields(cmd,["register","show"]);
     if(!own(cmd,"register")&&!own(cmd,"show"))fail("empty command");
     return {line:last,command:cmd};
@@ -34,7 +39,11 @@ const TAGPCore = (function buildCore(){
     const s={...defaultState,...raw};
     if(typeof s.renderer!=="string"||(!builtinIds.has(s.renderer)&&!registry.has(s.renderer)))fail("unknown renderer");
     s.emoji=str(s.emoji,12);s.symbol=str(s.symbol,12);
-    s.sticker=str(s.sticker,32);
+    s.sticker=str(s.sticker,32);s.asset=str(s.asset,32);
+    if(s.renderer==="vxl"){
+      if(s.asset!=="zep")fail("unknown VXL asset");
+      if(s.sticker||s.emoji||s.emotion!=="neutral")fail("VXL uses its own palette; screen/face options unsupported");
+    }else if(s.asset)fail("asset requires vxl renderer");
     if(s.sticker&&!own(assets,s.sticker))fail("unknown sticker");
     if(s.emoji&&s.sticker)fail("choose emoji or sticker");
     if(s.renderer==="emoji"&&(!s.emoji||s.sticker))fail("emoji required");
