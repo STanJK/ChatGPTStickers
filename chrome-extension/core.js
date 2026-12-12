@@ -16,7 +16,7 @@ const TAGPCore = (function buildCore(){
   function integer(x,lo,hi){num(x,lo,hi);if(!Number.isInteger(x))fail("integer required");return x}
   function str(x,max){if(typeof x!=="string"||Array.from(x).length>max||/[\u0000-\u001f\u007f]/.test(x))fail("invalid text");return x}
   const color=x=>{if(typeof x!=="string"||!/^#[0-9a-f]{6}$/i.test(x))fail("invalid color");return x.toLowerCase()};
-  const defaultState=Object.freeze({renderer:"crt",asset:"",attachment:null,emoji:"",sticker:"",symbol:"",symbolLoop:false,spin:false,rotationSpeed:45,floatSpeed:.25,floatAmplitude:5,yaw:30,pitch:30,emotion:"neutral"});
+  const defaultState=Object.freeze({renderer:"crt",asset:"",attachment:null,layout:null,symbolMotion:null,emoji:"",sticker:"",symbol:"",symbolLoop:false,spin:false,rotationSpeed:45,floatSpeed:.25,floatAmplitude:5,yaw:30,pitch:30,emotion:"neutral"});
   const builtinIds=new Set(["crt","emoji","sticker","vxl","hybrid"]);
   const customId=/^[a-z][a-z0-9_-]{0,31}@[1-9][0-9]{0,5}$/;
   function parseTrailer(text){
@@ -34,19 +34,52 @@ const TAGPCore = (function buildCore(){
     if(!own(cmd,"register")&&!own(cmd,"show"))fail("empty command");
     return {line:last,command:cmd};
   }
-  const attachmentDefaults=Object.freeze({spin:true,rotationSpeed:35,yaw:30,pitch:30,floatSpeed:.35,floatAmplitude:3,scale:1});
+  const attachmentDefaults=Object.freeze({spin:true,rotationSpeed:35,yaw:30,pitch:30,floatSpeed:.35,floatAmplitude:3,scale:1,inheritBob:true});
   function normalizeAttachment(raw){
     if(raw===null)return {...attachmentDefaults};
     fields(raw,Object.keys(attachmentDefaults));
     const a={...attachmentDefaults,...raw};
-    if(typeof a.spin!=="boolean")fail("attachment spin must be boolean");
+    if(typeof a.spin!=="boolean"||typeof a.inheritBob!=="boolean")fail("attachment boolean required");
     num(a.rotationSpeed,-180,180);num(a.yaw,-360,360);num(a.pitch,5,85);
     num(a.floatSpeed,0,2);num(a.floatAmplitude,0,8);num(a.scale,.55,1.1);
     return a;
   }
   function attachmentPose(a,t,parentBob){
     return {yaw:a.yaw+(a.spin?t*a.rotationSpeed:0),pitch:a.pitch,
-      bob:parentBob+a.floatAmplitude*Math.sin(t*2*Math.PI*a.floatSpeed),size:Math.round(150*a.scale)};
+      bob:(a.inheritBob===false?0:parentBob)+a.floatAmplitude*Math.sin(t*2*Math.PI*a.floatSpeed),size:Math.round(150*a.scale)};
+  }
+  // Stage-local CSS pixels; model coordinates denote the center of a square render box.
+  function normalizeLayout(raw,s){
+    const hybrid=s.renderer==="hybrid",direct=s.renderer==="emoji"||s.renderer==="sticker";
+    const defaults={width:184,height:hybrid?300:184};
+    if(raw===null)raw={};
+    fields(raw,["width","height","body","attachment","symbol"]);
+    const width=num(own(raw,"width")?raw.width:defaults.width,80,420);
+    const height=num(own(raw,"height")?raw.height:defaults.height,80,480);
+    const part=(key,base,min,max)=>{
+      const patch=own(raw,key)?raw[key]:{};
+      fields(patch,["x","y","size"]);
+      const p={...base,...patch};
+      num(p.x,0,width);num(p.y,0,height);num(p.size,min,max);
+      return p;
+    };
+    const body=part("body",{x:width/2,y:height*(hybrid?208/300:direct?.56:.5),size:direct?118:184},24,320);
+    const symbol=part("symbol",{x:width/2,y:height*(hybrid?37/300:23/184),size:28},8,96);
+    if(!hybrid&&own(raw,"attachment"))fail("attachment layout requires hybrid renderer");
+    const attachment=hybrid?part("attachment",{x:width/2,y:height*92/300,size:Math.round(150*s.attachment.scale)},24,260):null;
+    return {width,height,body,attachment,symbol};
+  }
+  const symbolMotionDefaults=Object.freeze({spin:false,rotationSpeed:45,floatSpeed:0,floatAmplitude:0,inheritBob:true});
+  function normalizeSymbolMotion(raw){
+    if(raw===null)raw={};
+    fields(raw,Object.keys(symbolMotionDefaults));
+    const s={...symbolMotionDefaults,...raw};
+    if(typeof s.spin!=="boolean"||typeof s.inheritBob!=="boolean")fail("symbol boolean required");
+    num(s.rotationSpeed,-180,180);num(s.floatSpeed,0,2);num(s.floatAmplitude,0,18);
+    return s;
+  }
+  function symbolPose(s,t,parentBob){
+    return {angle:s.spin?t*s.rotationSpeed:0,bob:(s.inheritBob?parentBob:0)+s.floatAmplitude*Math.sin(t*2*Math.PI*s.floatSpeed)};
   }
   function normalizeShow(raw,registry){
     fields(raw,Object.keys(defaultState));
@@ -70,6 +103,8 @@ const TAGPCore = (function buildCore(){
     for(const k of ["spin","symbolLoop"])if(typeof s[k]!=="boolean")fail("boolean required");
     num(s.rotationSpeed,-180,180);num(s.floatSpeed,0,2);num(s.floatAmplitude,0,18);num(s.yaw,-360,360);num(s.pitch,5,85);
     if(!["neutral","angry"].includes(s.emotion))fail("unknown emotion");
+    s.layout=normalizeLayout(s.layout,s);
+    s.symbolMotion=normalizeSymbolMotion(s.symbolMotion);
     return s;
   }
   const crt={id:"crt",kind:"voxel",boxes:[
@@ -138,6 +173,6 @@ const TAGPCore = (function buildCore(){
     const state=own(cmd,"show")?normalizeShow(cmd.show,next):null;
     return {registered,state};
   }
-  return {assets,defaultState,crt,parseTrailer,normalizeShow,normalizeRenderer,transaction,mesh,attachmentPose};
+  return {assets,defaultState,crt,parseTrailer,normalizeShow,normalizeRenderer,transaction,mesh,attachmentPose,symbolPose};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = TAGPCore;
