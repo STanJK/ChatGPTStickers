@@ -16,8 +16,8 @@ const TAGPCore = (function buildCore(){
   function integer(x,lo,hi){num(x,lo,hi);if(!Number.isInteger(x))fail("integer required");return x}
   function str(x,max){if(typeof x!=="string"||Array.from(x).length>max||/[\u0000-\u001f\u007f]/.test(x))fail("invalid text");return x}
   const color=x=>{if(typeof x!=="string"||!/^#[0-9a-f]{6}$/i.test(x))fail("invalid color");return x.toLowerCase()};
-  const defaultState=Object.freeze({renderer:"crt",asset:"",emoji:"",sticker:"",symbol:"",symbolLoop:false,spin:false,rotationSpeed:45,floatSpeed:.25,floatAmplitude:5,yaw:30,pitch:30,emotion:"neutral"});
-  const builtinIds=new Set(["crt","emoji","sticker","vxl"]);
+  const defaultState=Object.freeze({renderer:"crt",asset:"",attachment:null,emoji:"",sticker:"",symbol:"",symbolLoop:false,spin:false,rotationSpeed:45,floatSpeed:.25,floatAmplitude:5,yaw:30,pitch:30,emotion:"neutral"});
+  const builtinIds=new Set(["crt","emoji","sticker","vxl","hybrid"]);
   const customId=/^[a-z][a-z0-9_-]{0,31}@[1-9][0-9]{0,5}$/;
   function parseTrailer(text){
     if(typeof text!=="string")return null;
@@ -34,6 +34,20 @@ const TAGPCore = (function buildCore(){
     if(!own(cmd,"register")&&!own(cmd,"show"))fail("empty command");
     return {line:last,command:cmd};
   }
+  const attachmentDefaults=Object.freeze({spin:true,rotationSpeed:35,yaw:30,pitch:30,floatSpeed:.35,floatAmplitude:3,scale:1});
+  function normalizeAttachment(raw){
+    if(raw===null)return {...attachmentDefaults};
+    fields(raw,Object.keys(attachmentDefaults));
+    const a={...attachmentDefaults,...raw};
+    if(typeof a.spin!=="boolean")fail("attachment spin must be boolean");
+    num(a.rotationSpeed,-180,180);num(a.yaw,-360,360);num(a.pitch,5,85);
+    num(a.floatSpeed,0,2);num(a.floatAmplitude,0,8);num(a.scale,.55,1.1);
+    return a;
+  }
+  function attachmentPose(a,t,parentBob){
+    return {yaw:a.yaw+(a.spin?t*a.rotationSpeed:0),pitch:a.pitch,
+      bob:parentBob+a.floatAmplitude*Math.sin(t*2*Math.PI*a.floatSpeed),size:Math.round(150*a.scale)};
+  }
   function normalizeShow(raw,registry){
     fields(raw,Object.keys(defaultState));
     const s={...defaultState,...raw};
@@ -43,7 +57,11 @@ const TAGPCore = (function buildCore(){
     if(s.renderer==="vxl"){
       if(s.asset!=="zep")fail("unknown VXL asset");
       if(s.sticker||s.emoji||s.emotion!=="neutral")fail("VXL uses its own palette; screen/face options unsupported");
-    }else if(s.asset)fail("asset requires vxl renderer");
+    }else if(s.renderer==="hybrid"){
+      if(s.asset!=="zep")fail("unknown VXL attachment asset");
+      s.attachment=normalizeAttachment(s.attachment);
+    }else if(s.asset)fail("asset requires vxl or hybrid renderer");
+    if(s.renderer!=="hybrid"&&s.attachment!==null)fail("attachment requires hybrid renderer");
     if(s.sticker&&!own(assets,s.sticker))fail("unknown sticker");
     if(s.emoji&&s.sticker)fail("choose emoji or sticker");
     if(s.renderer==="emoji"&&(!s.emoji||s.sticker))fail("emoji required");
@@ -120,6 +138,6 @@ const TAGPCore = (function buildCore(){
     const state=own(cmd,"show")?normalizeShow(cmd.show,next):null;
     return {registered,state};
   }
-  return {assets,defaultState,crt,parseTrailer,normalizeShow,normalizeRenderer,transaction,mesh};
+  return {assets,defaultState,crt,parseTrailer,normalizeShow,normalizeRenderer,transaction,mesh,attachmentPose};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = TAGPCore;
