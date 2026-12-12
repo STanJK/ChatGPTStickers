@@ -2,7 +2,8 @@
 (function contentMain(){
   "use strict";
   const C=TAGPCore, registry=new Map(), meshes=new Map([["crt",C.mesh(C.crt)]]), textures=new Map();
-  const STORE="tagp.renderer.", SIZE=184, VERSION="0.1.2";
+  const STORE="tagp.renderer.", SIZE=184, VERSION="0.1.3";
+  const examinedHistory=new WeakSet(), markedFooters=new WeakMap();
   let assistantCount=0, selectorUsed="none", parseStatus="not scanned", framesDrawn=0, layoutStatus={};
   let state={...C.defaultState},started=performance.now(),route=location.pathname,lastNode=null,lastLine=null,timer=0,latest=null,visible=false,raf=0,lastFrame=0,disposed=false;
   const host=document.createElement("div");
@@ -27,7 +28,7 @@
   Object.assign(hudText.style,{margin:"0",padding:"12px",background:"#121820ed",color:"#b4efd1",border:"1px solid #547868",borderRadius:"8px",font:"12px/1.5 monospace",whiteSpace:"pre-wrap",overflowWrap:"anywhere"});
   hudShadow.append(hudText);document.body.append(hud);
   function debugStatus(){
-    const status={version:VERSION,...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
+    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
     const data=JSON.stringify(status);
     if(host.dataset.tagpStatus!==data)host.dataset.tagpStatus=data;
     const on=host.dataset.tagpDebug==="1";
@@ -193,7 +194,46 @@
       const last=Array.from(body.querySelectorAll("p,pre,blockquote")).filter(el=>(el.innerText||"").trim()).pop();
       if(!last||last.closest("pre,blockquote")||(last.innerText||"").trim()!==parsed.line)return null;
     }
-    return parsed;
+    return {...parsed,body};
+  }
+  function footerElement(parsed){
+    const body=parsed.body;
+    // Fail open: only collapse an entire, standalone, trailing paragraph.
+    const paragraphs=Array.from(body.querySelectorAll("p"));
+    const p=paragraphs[paragraphs.length-1];
+    if(!p||p.closest("pre,blockquote,li,table")||(p.innerText||"").trim()!==parsed.line)return null;
+    if(p.querySelector("a,button,input,textarea,select,img,svg,iframe,code"))return null;
+    const tail=body.ownerDocument.createRange();
+    tail.setStartAfter(p);
+    tail.setEnd(body,body.childNodes.length);
+    if(tail.toString().trim())return null;
+    return p;
+  }
+  function collapseFooter(parsed){
+    const p=footerElement(parsed);
+    if(!p)return false;
+    markedFooters.set(p,parsed.line);
+    p.dataset.tagpFooter="1";
+    return true;
+  }
+  function clearChangedFooters(){
+    for(const p of document.querySelectorAll('[data-tagp-footer="1"]')){
+      const line=markedFooters.get(p);
+      if(!line||(p.innerText||"").trim()!==line){delete p.dataset.tagpFooter;markedFooters.delete(p)}
+    }
+  }
+  function collapseHistory(nodes){
+    for(const node of nodes){
+      if(examinedHistory.has(node))continue;
+      examinedHistory.add(node);
+      try{
+        const parsed=readFooter(node);
+        if(!parsed)continue;
+        // Validate, but never apply or register a historical command.
+        C.transaction(parsed.command,registry);
+        collapseFooter(parsed);
+      }catch{}
+    }
   }
   function scan(){
     if(disposed)return;
@@ -202,17 +242,23 @@
     selectorUsed=result.selector;
     assistantCount=nodes.length;latest=nodes.length?nodes[nodes.length-1]:null;
     position();
+    clearChangedFooters();
+    collapseHistory(nodes.slice(0,-1));
     if(!latest){parseStatus="no assistant message";debugStatus();return}
     let parsed;
     try{parsed=readFooter(latest)}catch{parseStatus="invalid or streaming JSON";debugStatus();return}
     if(!parsed){parseStatus="no trailing TAGP/1";debugStatus();return}
-    if(lastNode===latest&&lastLine===parsed.line){debugStatus();return}
+    if(lastNode===latest&&lastLine===parsed.line){
+      if(parseStatus==="accepted show"||parseStatus==="accepted register")collapseFooter(parsed);
+      debugStatus();return
+    }
     lastNode=latest;lastLine=parsed.line;
     try{
       const tx=C.transaction(parsed.command,registry);
       if(tx.registered)installProfile(tx.registered,true);
       if(tx.state)show(tx.state);
       parseStatus=tx.state?"accepted show":"accepted register";
+      collapseFooter(parsed);
     }catch(e){parseStatus="rejected: "+e.message;console.warn("TAGP: rejected invalid footer",e.message)}
     debugStatus();
   }
@@ -230,7 +276,11 @@
     observer.observe(document.body,{subtree:true,childList:true,characterData:true});
     const poll=setInterval(scan,700);
     const resize=()=>{position();debugStatus()},visibility=()=>{if(document.hidden&&raf){cancelAnimationFrame(raf);raf=0}else wake()};
-    const keydown=e=>{if(e.altKey&&e.shiftKey&&e.code==="KeyT"){host.dataset.tagpDebug=host.dataset.tagpDebug==="1"?"0":"1";debugStatus()}};
+    const keydown=e=>{
+      if(!e.altKey||!e.shiftKey||e.repeat)return;
+      if(e.code==="KeyT"){host.dataset.tagpDebug=host.dataset.tagpDebug==="1"?"0":"1";debugStatus()}
+      if(e.code==="KeyY"){const root=document.documentElement;root.dataset.tagpShowFooters=root.dataset.tagpShowFooters==="1"?"0":"1";debugStatus()}
+    };
     window.addEventListener("keydown",keydown);
     window.addEventListener("resize",resize);document.addEventListener("visibilitychange",visibility);
     window.addEventListener("pagehide",e=>{if(e.persisted)return;disposed=true;observer.disconnect();clearInterval(poll);clearTimeout(timer);if(raf)cancelAnimationFrame(raf);for(const s of textures.values())s.bitmap?.close();window.removeEventListener("keydown",keydown);window.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility)},{once:true});
