@@ -14,7 +14,7 @@ A response may end with exactly one standalone plain-text line:
 
 `TAGP/1 {"show":{"renderer":"crt","symbol":"!","spin":false,"floatSpeed":0.25}}`
 
-The payload is JSON (one line; no surrounding code fence); the prefix is literally TAGP/1 followed by one space. A complete, valid footer changes the state. Partial/invalid JSON is ignored, as are unsupported fields, IDs and out-of-range values. Earlier text is not a command. A reply without a footer leaves the last accepted state unchanged within that conversation. Switching conversation paths resets the displayed state; definitions remain in local storage. The footer remains visible in chat in P0.
+The payload is JSON (one line; no surrounding code fence); the prefix is literally TAGP/1 followed by one space. A complete, valid footer changes the state. Partial/invalid JSON is ignored, as are unsupported fields, IDs and out-of-range values. Earlier text is not a command. A reply without a footer leaves the last accepted state unchanged within that conversation. Switching conversation paths resets the displayed state; definitions remain in local storage. The footer is visually collapsed by default in v0.1.3+ when it is a validated standalone final paragraph.
 
 ### show
 All fields except the direct renderer's required asset have defaults. Each show replaces the previous state; unspecified fields use these defaults.
@@ -83,3 +83,6 @@ Reset with the same property set to "0" (or refresh). Force mode may overlap con
 
 ### P0.2 response discovery
 Version 0.1.2 prioritizes the response container observed in the desktop client and reads only its rendered response body. Legacy selectors and markdown-body fallback remain supported. No changes to the gutter layout or renderer. The HUD includes the installed runtime version; after pulling, reload the extension and refresh the tab. DOM compatibility is still experimental; the latest mounted response may not be the latest historical turn when the page virtualizes older content. Do not disable CSP or other browser security controls to troubleshoot. To copy diagnostics without unrelated console logs, use `copy(document.querySelector('[data-tagp-avatar="p0"]')?.dataset.tagpStatus ?? 'TAGP not loaded')` in DevTools.
+
+### P0.3 visual footer collapse
+Version 0.1.3 hides only validated standalone trailing command paragraphs, using packaged CSS to collapse their height and opacity while preserving the underlying text. No chat history is edited. Alt+Shift+Y toggles footer visibility for the current page; Alt+Shift+T opens the HUD. Invalid commands, quoted/code examples, or commands sharing a paragraph with prose remain visible. Mounted historical footers are validated for display only, never replayed. If the current paragraph changes or later prose is appended, the collapse marker is removed. Normal text selection may omit the collapsed command; the host's copy behavior may vary. Actual page integration needs a smoke test.
