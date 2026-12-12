@@ -86,3 +86,19 @@ Version 0.1.2 prioritizes the response container observed in the desktop client 
 
 ### P0.3 visual footer collapse
 Version 0.1.3 hides only validated standalone trailing command paragraphs, using packaged CSS to collapse their height and opacity while preserving the underlying text. No chat history is edited. Alt+Shift+Y toggles footer visibility for the current page; Alt+Shift+T opens the HUD. Invalid commands, quoted/code examples, or commands sharing a paragraph with prose remain visible. Mounted historical footers are validated for display only, never replayed. If the current paragraph changes or later prose is appended, the collapse marker is removed. Normal text selection may omit the collapsed command; the host's copy behavior may vary. Actual page integration needs a smoke test.
+
+### P1 / 0.2.0 — VXL avatars
+The new built-in renderer is `vxl`. It uses a packaged VXL decoder and a separate WebGL2 canvas; CRT/emoji/sticker rendering remains unchanged. The first allowlisted asset is `zep`, at repository path `vxl/zep.vxl`.
+
+```text
+TAGP/1 {"show":{"renderer":"vxl","asset":"zep","symbol":"!","symbolLoop":true,"spin":true,"rotationSpeed":30,"floatSpeed":0.25}}
+```
+
+The `asset` field is an asset ID, never an arbitrary URL. For P1, `zep` is the only supported VXL ID. Screen texture, emoji and nonneutral CRT emotion options do not apply to VXL. Existing motion/camera fields work unchanged. A show command for any non-VXL renderer returns to the old backend.
+
+The service worker first tries the packaged local file, then the same path on the GitHub feature branch, then main. It checks the exact length (177637 bytes) and SHA-256 (29d1b0812553fb09889f41481b8315c65740b09b11d6c799e03562f6a91de1ba), rejects redirects, caps download time and size, and caches successfully loaded data in memory. The page caches the decoded mesh and GPU buffers; switching between states does not require retransmitting the VXL in chat. The worker needs permission for raw.githubusercontent.com; the implementation only fetches the fixed catalog entries, no arbitrary network URLs or remote JavaScript. The code itself ships with the extension.
+
+If you have rights to distribute the original asset, commit it under `vxl/zep.vxl` and push to the feature branch (or main). If you prefer private use, leave the matching file in the local extension directory and do not publish the asset. The extension does not bundle a copy in this commit.
+
+HUD: version 0.2.0; renderer=vxl; asset=zep; vxl=loading/ready/error/context lost; vxlSource=local/github; vxlVoxels and vxlFaces report geometry counts; vxlError reports failures. Expected geometry for this file: 35841 voxels, 53152 exposed quads. The viewer uses embedded palette, section transforms, and approximate geometry-normal lighting; HVA/VPL/RA2 normal lookup are not implemented. 30 FPS update limit, GPU depth buffer. Real browser integration still requires smoke testing.
+The footer parser also supports complete JSON split across lines, and prioritizes logical text from standalone final paragraphs so visually wrapped commands can be collapsed.
