@@ -87,6 +87,8 @@ const TAGPCore = (function buildCore(){
       for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]+1)}
       for(let a=0;a<3;a++)for(const d of [-1,1]){
         const n=p.slice();n[a]+=d;if(voxels.has(n.join(",")))continue;
+        // The screen is drawn as one separate plane; omit its underlying tiles.
+        const s=profile.screen;if(s&&a===1&&d===1&&p[1]+1===s[1]&&p[0]>=s[0]&&p[0]<s[0]+s[3]&&p[2]>=s[2]&&p[2]<s[2]+s[4])continue;
         const u=(a+1)%3,w=(a+2)%3;
         const points=[[0,0],[1,0],[1,1],[0,1]].map(([i,j])=>{const q=p.slice();q[a]+=d===1?1:0;q[u]+=i;q[w]+=j;return q});
         const center=points[0].map((x,i)=>(x+points[2][i])/2);
