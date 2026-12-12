@@ -2,12 +2,12 @@
 (function contentMain(){
   "use strict";
   const C=TAGPCore, registry=new Map(), meshes=new Map([["crt",C.mesh(C.crt)]]), textures=new Map();
-  const STORE="tagp.renderer.", SIZE=184, HYBRID_HEIGHT=300, VERSION="0.2.1";
+  const STORE="tagp.renderer.", SIZE=184, VERSION="0.2.2";
   const usesVxl=s=>s.renderer==="vxl"||s.renderer==="hybrid";
   let vxlBackend=null,vxlLoadToken=0;const vxlMeshes=new Map(),vxlPending=new Map();let vxlInfo={status:"idle",source:null,voxels:null,faces:null,error:null};
   const examinedHistory=new WeakSet(), markedFooters=new WeakMap();
   let assistantCount=0, selectorUsed="none", parseStatus="not scanned", framesDrawn=0, layoutStatus={};
-  let state={...C.defaultState},started=performance.now(),route=location.pathname,lastNode=null,lastLine=null,timer=0,latest=null,visible=false,raf=0,lastFrame=0,disposed=false;
+  let state=C.normalizeShow({},registry),started=performance.now(),route=location.pathname,lastNode=null,lastLine=null,timer=0,latest=null,visible=false,raf=0,lastFrame=0,disposed=false;
   const host=document.createElement("div");
   host.setAttribute("data-tagp-avatar","p0");host.setAttribute("aria-hidden","true");host.dataset.tagpVersion=VERSION;host.dataset.tagpStatus=JSON.stringify({version:VERSION,phase:"boot"});
   Object.assign(host.style,{position:"fixed",top:"54%",transform:"translateY(-50%)",width:SIZE+"px",height:SIZE+"px",pointerEvents:"none",zIndex:"100",display:"none",background:"transparent"});
@@ -33,17 +33,17 @@
   Object.assign(hudText.style,{margin:"0",padding:"12px",background:"#121820ed",color:"#b4efd1",border:"1px solid #547868",borderRadius:"8px",font:"12px/1.5 monospace",whiteSpace:"pre-wrap",overflowWrap:"anywhere"});
   hudShadow.append(hudText);document.body.append(hud);
   function debugStatus(){
-    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,asset:state.asset||null,vxl:usesVxl(state)?vxlInfo.status:null,attachment:state.attachment?JSON.stringify(state.attachment):null,vxlSource:vxlInfo.source,vxlVoxels:vxlInfo.voxels,vxlFaces:vxlInfo.faces,vxlError:vxlInfo.error,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
+    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,asset:state.asset||null,vxl:usesVxl(state)?vxlInfo.status:null,attachment:state.attachment?JSON.stringify(state.attachment):null,scene:JSON.stringify(state.layout),symbolMotion:JSON.stringify(state.symbolMotion),vxlSource:vxlInfo.source,vxlVoxels:vxlInfo.voxels,vxlFaces:vxlInfo.faces,vxlError:vxlInfo.error,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
     const data=JSON.stringify(status);
     if(host.dataset.tagpStatus!==data)host.dataset.tagpStatus=data;
     const on=host.dataset.tagpDebug==="1";
     hud.style.display=on?"block":"none";
     if(on){const report="TAGP "+VERSION+" / DEBUG\n"+Object.entries(status).map(([k,v])=>k+": "+(v??"-")).join("\n");if(hudText.textContent!==report)hudText.textContent=report}
   }
-  function resizeCanvas(){
-    const dpr=Math.min(window.devicePixelRatio||1,2),pixels=Math.round(SIZE*dpr);
+  function resizeCanvas(size){
+    const dpr=Math.min(window.devicePixelRatio||1,2),pixels=Math.max(1,Math.round(size*dpr));
     if(canvas.width!==pixels||canvas.height!==pixels){canvas.width=pixels;canvas.height=pixels}
-    ctx.setTransform(canvas.width/SIZE,0,0,canvas.height/SIZE,0,0);
+    ctx.setTransform(canvas.width/size,0,0,canvas.height/size,0,0);
   }
   function getMesh(id){if(!meshes.has(id))meshes.set(id,C.mesh(registry.get(id)));return meshes.get(id)}
   function texture(id){
@@ -90,14 +90,20 @@
     }
     debugStatus();
   }
+  function placeBox(el,p){
+    Object.assign(el.style,{inset:"auto",left:(p.x-p.size/2)+"px",top:(p.y-p.size/2)+"px",width:p.size+"px",height:p.size+"px",transform:"none"});
+  }
   function configureStage(s){
-    const hybrid=s.renderer==="hybrid",size=hybrid?Math.round(150*s.attachment.scale):SIZE;
-    host.style.height=(hybrid?HYBRID_HEIGHT:SIZE)+"px";
-    Object.assign(canvas.style,{inset:hybrid?"auto 0 0 0":"0",width:SIZE+"px",height:SIZE+"px"});
-    Object.assign(vxlCanvas.style,{inset:hybrid?"auto":"0",left:hybrid?(SIZE-size)/2+"px":"0",
-      top:hybrid?(92-size/2)+"px":"0",width:size+"px",height:size+"px",transform:"none"});
-    vxlMessage.style.top=hybrid?"92px":"50%";
-    symbol.style.top=hybrid?"23px":"9px";
+    const hybrid=s.renderer==="hybrid",l=s.layout;
+    host.style.width=l.width+"px";host.style.height=l.height+"px";
+    placeBox(canvas,l.body);
+    placeBox(direct,l.body);
+    glyph.style.fontSize=(l.body.size*86/118)+"px";
+    const v=hybrid?l.attachment:l.body;
+    placeBox(vxlCanvas,v);
+    vxlMessage.style.top=v.y+"px";vxlMessage.style.left=Math.max(0,v.x-v.size/2)+"px";
+    vxlMessage.style.right="auto";vxlMessage.style.width=Math.min(v.size,l.width)+"px";
+    Object.assign(symbol.style,{left:l.symbol.x+"px",top:l.symbol.y+"px",fontSize:l.symbol.size+"px",transform:"translate(-50%,-50%)",transformOrigin:"center"});
   }
   function show(s){
     state=s;started=performance.now();lastFrame=0;const token=++vxlLoadToken,isVxl=s.renderer==="vxl";
@@ -119,12 +125,12 @@
     if(angry)rgb[0]=Math.min(255,rgb[0]*1.12+12),rgb[1]*=.83,rgb[2]*=.81;
     return "rgb("+rgb.map(x=>Math.round(x*l)).join(",")+")";
   }
-  function drawModel(t,bob,yaw){
+  function drawModel(t,bob,yaw,size){
     const m=getMesh(state.renderer==="hybrid"?"crt":state.renderer),a=yaw*Math.PI/180,e=state.pitch*Math.PI/180;
-    const ca=Math.cos(a),sa=Math.sin(a),ce=Math.cos(e),se=Math.sin(e),view=[sa*ce,ca*ce,se],scale=SIZE*.36/Math.max(m.radius,.5);
+    const ca=Math.cos(a),sa=Math.sin(a),ce=Math.cos(e),se=Math.sin(e),view=[sa*ce,ca*ce,se],scale=size*.36/Math.max(m.radius,.5);
     const project=p=>{
       const [x,y,z]=p.map((v,i)=>v-m.center[i]);
-      return [SIZE*.5+scale*(x*ca-y*sa),SIZE*.56+bob+scale*((x*sa+y*ca)*se-z*ce)];
+      return [size*.5+scale*(x*ca-y*sa),size*.56+bob+scale*((x*sa+y*ca)*se-z*ce)];
     };
     const depth=p=>p.reduce((s,v,i)=>s+v*view[i],0);
     const queue=m.faces.filter(f=>view[f.a]*f.d>1e-6).map(f=>({f,z:depth(f.center)}));
@@ -177,23 +183,24 @@
     if(now-lastFrame>=1000/30){
       lastFrame=now;framesDrawn++;
       const t=(now-started)/1000,bob=state.floatAmplitude*Math.sin(t*2*Math.PI*state.floatSpeed);
-      const angle=state.spin?t*state.rotationSpeed:0;
+      const angle=state.spin?t*state.rotationSpeed:0,size=state.layout.body.size;
       if(state.renderer==="emoji"||state.renderer==="sticker"){
-        direct.style.transform="translate(-50%,-50%) translateY("+bob+"px) rotate("+angle+"deg)";
+        direct.style.transform="translateY("+bob+"px) rotate("+angle+"deg)";
       }else if(state.renderer==="vxl"){
-        drawVxl(state.yaw+angle,state.pitch,bob,SIZE);
+        vxlCanvas.style.transform="translateY("+bob+"px)";
+        drawVxl(state.yaw+angle,state.pitch,0,size);
       }else{
-        resizeCanvas();ctx.clearRect(0,0,SIZE,SIZE);drawModel(t,bob,state.yaw+angle);
+        canvas.style.transform="translateY("+bob+"px)";
+        resizeCanvas(size);ctx.clearRect(0,0,size,size);drawModel(t,0,state.yaw+angle,size);
         if(state.renderer==="hybrid"){
           const a=C.attachmentPose(state.attachment,t,bob);
-          // Translate the entire transparent attachment canvas so bobbing doesn't clip its framebuffer.
           vxlCanvas.style.transform="translateY("+a.bob+"px)";
-          drawVxl(a.yaw,a.pitch,0,a.size);
+          drawVxl(a.yaw,a.pitch,0,state.layout.attachment.size);
         }
       }
-      const p=state.symbolLoop?t%4.8:t,opacity=p<.25?p/.25:p<.65?1:p<1.8?1-(p-.65)/1.15:0;
+      const p=state.symbolLoop?t%4.8:t,opacity=p<.25?p/.25:p<.65?1:p<1.8?1-(p-.65)/1.15:0,sp=C.symbolPose(state.symbolMotion,t,bob);
       symbol.style.opacity=state.symbol?String(Math.max(0,Math.min(1,opacity))):"0";
-      symbol.style.transform="translateX(-50%) translateY("+(12-22*Math.min(p/1.8,1)+bob)+"px)";
+      symbol.style.transform="translate(-50%,-50%) translateY("+(12-22*Math.min(p/1.8,1)+sp.bob)+"px) rotate("+sp.angle+"deg)";
     }
     raf=requestAnimationFrame(frame);
   }
@@ -226,13 +233,13 @@
     }
     candidates.sort((a,b)=>b.right-a.right);
     const anchor=candidates[0],right=vw-24,left=anchor?Math.max(anchor.right,vw*.5)+18:vw,gap=right-left;
-    const forced=host.dataset.tagpForce==="1";
-    const reason=forced?"forced":!anchor?"no bounded layout anchor":vh<(state.renderer==="hybrid"?HYBRID_HEIGHT:SIZE)+80?"viewport too short":gap<SIZE+12?"insufficient right gutter":"visible";
+    const forced=host.dataset.tagpForce==="1",w=state.layout.width,h=state.layout.height;
+    const reason=forced?"forced":!anchor?"no bounded layout anchor":vh<h+80?"viewport too short":gap<w+12?"insufficient right gutter":"visible";
     visible=forced||reason==="visible";
     host.style.display=visible?"block":"none";
-    if(visible){host.style.left=(forced?Math.max(0,vw-SIZE-36):left+(gap-SIZE)/2)+"px";wake()}
+    if(visible){host.style.left=(forced?Math.max(0,vw-w-36):left+(gap-w)/2)+"px";wake()}
     else if(raf){cancelAnimationFrame(raf);raf=0}
-    layoutStatus={visible,reason,viewport:vw+"x"+vh,anchor:anchor?.source||"none",anchorRight:anchor?Math.round(anchor.right):null,gap:anchor?Math.round(gap):null,requiredGap:SIZE+12};
+    layoutStatus={visible,reason,viewport:vw+"x"+vh,anchor:anchor?.source||"none",anchorRight:anchor?Math.round(anchor.right):null,gap:anchor?Math.round(gap):null,requiredGap:w+12,stage:w+"x"+h};
   }
   function installProfile(p,persist){
     const old=registry.get(p.id);
@@ -310,7 +317,7 @@
   }
   function scan(){
     if(disposed)return;
-    if(location.pathname!==route){route=location.pathname;lastNode=null;lastLine=null;latest=null;parseStatus="route changed";show({...C.defaultState})}
+    if(location.pathname!==route){route=location.pathname;lastNode=null;lastLine=null;latest=null;parseStatus="route changed";show(C.normalizeShow({},registry))}
     const result=findLatestResponse(),nodes=result.nodes;
     selectorUsed=result.selector;
     assistantCount=nodes.length;latest=nodes.length?nodes[nodes.length-1]:null;
@@ -344,7 +351,7 @@
         try{const p=C.normalizeRenderer(v);if(k===STORE+p.id)installProfile(p,false)}catch{}
       }
     }catch{console.warn("TAGP: registry unavailable")}
-    show({...C.defaultState});scan();
+    show(C.normalizeShow({},registry));scan();
     const observer=new MutationObserver(records=>{if(records.some(r=>!host.contains(r.target)&&!hud.contains(r.target)))schedule()});
     observer.observe(document.body,{subtree:true,childList:true,characterData:true});
     const poll=setInterval(scan,700);
