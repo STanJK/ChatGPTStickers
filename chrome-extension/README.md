@@ -1,0 +1,67 @@
+# TAGP Avatar Runtime — P0
+Chrome Manifest V3 / desktop ChatGPT / local Canvas 2D renderer.
+
+## Install (developer mode)
+1. Clone/check out `feat/tagp-avatar-p0`.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Load unpacked and choose the **repository root** (the directory containing manifest.json and stickers/).
+4. Reload a desktop ChatGPT tab. The avatar is shown only when the last rendered assistant message leaves enough right-side space. Resize the window if necessary.
+
+No background server, remote code, access token, or third-party dependency. Only the extension's packaged image files are loaded. Custom renderer definitions are stored in chrome.storage.local, not conversation text. Disable the extension to remove the viewport.
+
+## TAGP/1 wire format
+A response may end with exactly one standalone plain-text line:
+
+`TAGP/1 {"show":{"renderer":"crt","symbol":"!","spin":false,"floatSpeed":0.25}}`
+
+The payload is JSON (one line; no surrounding code fence); the prefix is literally TAGP/1 followed by one space. A complete, valid footer changes the state. Partial/invalid JSON is ignored, as are unsupported fields, IDs and out-of-range values. Earlier text is not a command. A reply without a footer leaves the last accepted state unchanged within that conversation. Switching conversation paths resets the displayed state; definitions remain in local storage. The footer remains visible in chat in P0.
+
+### show
+All fields except the direct renderer's required asset have defaults. Each show replaces the previous state; unspecified fields use these defaults.
+
+| Field | Type / range | Default | Meaning |
+|---|---|---|---|
+| renderer | crt, emoji, sticker, or registered ID | crt | Renderer profile |
+| emoji | string, <=12 Unicode code points | empty | Direct emoji or screen glyph |
+| sticker | asset ID or empty | empty | Direct sticker or CRT screen texture |
+| symbol | string, <=12 Unicode code points | empty | Floating symbol above model |
+| symbolLoop | boolean | false | Repeat the pop effect every 4.8s |
+| spin | boolean | false | Enable rotation |
+| rotationSpeed | -180..180 | 45 | Degrees per second; yaw for voxels, planar angle for flat assets |
+| floatSpeed | 0..2 | 0.25 | Floating cycles per second; 0 disables |
+| floatAmplitude | 0..18 | 5 | Vertical amplitude in CSS pixels |
+| yaw | -360..360 | 30 | Initial voxel yaw |
+| pitch | 5..85 | 30 | Voxel camera elevation |
+| emotion | neutral, angry | neutral | CRT screen and tint |
+
+emoji and sticker are mutually exclusive. Direct emoji/sticker renderers require their matching nonempty field. Stickers: anon, anon2 (42x44 reaction quality), anon2-inline (24x25), tinyengi, jensenwtf. Animated WebPs are direct stickers only in P0; static textures can be projected onto a voxel screen.
+
+Examples (copy the line inside each example as a plain final response line):
+```text
+TAGP/1 {"show":{"renderer":"crt","sticker":"anon2","symbol":"?","spin":false,"floatSpeed":0.25}}
+TAGP/1 {"show":{"renderer":"crt","emotion":"angry","symbol":"!","symbolLoop":true}}
+TAGP/1 {"show":{"renderer":"emoji","emoji":"👽","symbol":"？！","spin":true,"rotationSpeed":30,"floatSpeed":0.4}}
+TAGP/1 {"show":{"renderer":"sticker","sticker":"tinyengi","spin":false}}
+TAGP/1 {"show":{"renderer":"crt"}}
+```
+
+### register
+P0 registers bounded declarative renderer profiles, **not executable JavaScript**. The built-in voxel engine turns cuboid data into exposed faces, applies camera projection and lighting, and optionally maps a texture to an exposed +Y screen plane. Profiles have immutable versioned IDs and may be referenced by later show commands in other conversations on the same browser profile. Register and show may be sent together; both are validated before mutation.
+
+```text
+TAGP/1 {"register":{"id":"cube@1","kind":"voxel","boxes":[[0,0,0,4,4,4,"#b8b19e"]],"screen":[0,4,0,4,4]},"show":{"renderer":"cube@1","emoji":"👽","spin":true,"rotationSpeed":25}}
+TAGP/1 {"show":{"renderer":"cube@1","emoji":"💀","symbol":"!","spin":false}}
+```
+
+A box is [x,y,z,width,depth,height,"#rrggbb"]. Coordinates are integers -16..16, dimensions 1..16, exclusive upper endpoints <=17. Later boxes overwrite previous voxel colors. Screen [x,y,z,width,height] is an exposed rectangle in the +Y plane with its lower-left at x,y,z; all cells must be backed by exposed voxels. At most 24 boxes and 2048 generated voxels per profile, 32 custom profiles, 16 KiB command length. Only ASCII lowercase versioned IDs (e.g. cube@1). Use a new version to revise a renderer. Clear extension storage or remove/reinstall the extension to reset definitions. No eval, arbitrary URLs, HTML injection, page network interception, or page-world execution.
+
+## Suggested custom instruction
+When the TAGP Avatar Runtime is installed, end each assistant reply with exactly one plain-text TAGP/1 JSON footer selecting the appropriate avatar state. Prefer renderer crt with neutral emotion, sticker anon2 for confusion, angry and symbol ! for irritation; direct emoji or other indexed stickers may be selected when appropriate. Choose motion speed deliberately. Use a complete show state with omitted fields taking defaults. Never claim a renderer is registered unless its definition was actually sent and accepted; use register for a new bounded voxel profile when requested. Do not output commands in ordinary replies if the user has not enabled TAGP.
+
+The extension cannot force GPT to emit a footer. The user must opt in through custom instructions or per-chat prompts.
+
+## Validation
+`node chrome-extension/test.cjs` runs pure protocol/mesh tests without dependencies.
+Manual smoke test: load extension; send a prompt requesting the exact example footer; verify right gutter, neutral/angry, sticker/emoji, rotation, float, popup, registration, page reload, another conversation, and a narrow window. Invalid JSON, unknown renderer, invalid bounds, and oversized registrations must leave the previous state unchanged.
+
+ChatGPT's rendered message markup is not a stable public API. The P0 DOM adapter uses the last rendered assistant message and an optional markdown child for layout, so client changes, history virtualization, streaming markup, narrow windows, or external CSP restrictions may require fixes. The browser integration is not yet end-to-end verified. Animated sticker decoding relies on the browser's native img element. No mobile support or arbitrary new shader/JS engine registration in P0. Cross-tab registry conflicts and robust completed-message detection are follow-up work.
