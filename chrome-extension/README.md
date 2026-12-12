@@ -122,3 +122,35 @@ Hybrid mode renders the usual CRT (Canvas 2D, including static sticker or emoji 
 | scale | 1 | 0.55..1.1 (150px reference canvas) |
 
 The attachment inherits the CRT's vertical bob plus its own offset, with independent yaw and pitch. The transparent viewport grows from 184x184 to 184x300 CSS px, with the attachment above the CRT and symbol above both. This is a layered composition, not a shared 3D depth buffer or physically connected mesh. Existing asset verification, mesh/GPU caches and footer hiding remain unchanged. No new permission or remote executable code. A failed attachment load leaves the CRT visible, with a diagnostic message and HUD error. Switch back to any existing renderer to restore the single-model viewport. Browser visual smoke testing pending.
+
+### P1.2 / 0.2.2 — Absolute stage layout and independent component motion
+
+All existing TAGP/1 commands retain their default layout. Optionally specify `layout` for exact component anchors within the transparent avatar stage. Coordinates are CSS pixels measured from the top-left of the stage, not the browser viewport. Positive x points right; positive y points down. Each component uses a center anchor, and coordinates are fixed between state changes; bobbing/rotation are separate animation transforms.
+
+| Field | Type/range | Meaning |
+|---|---|---|
+| layout.width | 80–420 px | Stage width; default 184 |
+| layout.height | 80–480 px | Stage height; default 184, hybrid 300 |
+| layout.body.x / y | 0..width / 0..height | Center of main render box |
+| layout.body.size | 24–320 px | Square CRT/VXL render box, or flat sticker/emoji box |
+| layout.attachment.x / y | 0..width / 0..height | Center of overhead VXL box; hybrid only |
+| layout.attachment.size | 24–260 px | Square VXL render box; overrides old attachment.scale |
+| layout.symbol.x / y | 0..width / 0..height | Center anchor for floating symbol |
+| layout.symbol.size | 8–96 px | Symbol font size |
+
+All properties are optional. Default centers scale with the chosen stage dimensions; omitted component sizes retain legacy defaults. Render-box size is not the exact visible silhouette width. The projected model occupies part of its box. Overlap is allowed; content outside the transparent stage is clipped. Automatic gutter placement uses the requested stage width and height. The face sticker remains a texture of the CRT screen, not a separate scene object.
+
+Top-level spin, rotationSpeed, floatSpeed, floatAmplitude, yaw and pitch control the main component as before. Attachment motion uses its own `attachment` object, including new boolean `inheritBob` (default true). Set false for independent vertical movement. `symbolMotion` independently accepts spin (default false), rotationSpeed (45 deg/s; -180..180), floatSpeed (0 Hz; 0..2), floatAmplitude (0 px; 0..18), inheritBob (true). Symbol rise/fade is still driven by symbolLoop and the existing popup animation. For stationary layers, use spin:false and floatSpeed:0 (and inheritBob:false for independent child layers).
+
+Compact Kirov ornament example:
+
+```text
+TAGP/1 {"show":{"renderer":"hybrid","asset":"zep","sticker":"anon2","spin":false,"yaw":30,"floatSpeed":0.25,"floatAmplitude":3,"layout":{"width":184,"height":250,"body":{"x":92,"y":170,"size":168},"attachment":{"x":92,"y":91,"size":82},"symbol":{"x":92,"y":30,"size":22}},"attachment":{"spin":true,"rotationSpeed":45,"floatSpeed":0.4,"floatAmplitude":2,"inheritBob":false},"symbol":"!","symbolLoop":true,"symbolMotion":{"spin":false,"floatSpeed":0.5,"floatAmplitude":2,"inheritBob":false}}}
+```
+
+Legacy example with no layout still works:
+```text
+TAGP/1 {"show":{"renderer":"hybrid","asset":"zep","sticker":"anon2"}}
+```
+
+The GPU and CPU caches, local/remote VXL validation and hidden-footer mechanism are unchanged. Motion runs locally with no extra inference. No additional permissions. P1.1 browser rendering was manually demonstrated; P1.2 exact positions, stage sizing, state transitions and invalid input are covered by simulated tests, with new browser visual acceptance pending.
