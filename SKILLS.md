@@ -86,3 +86,13 @@ data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAADwBACdASoYABkAP2WmzVuzLKokKAqqY
 静态低码率编码器与 FFmpeg 指令见 [实验记录](docs/EXPERIMENTS.md)。优先远程引用，只有程序化运动才带微型数据。相同 SVG 内部可以用 defs/use 复用资产；跨消息去重、Token-aware 搜索、语义历史压缩、Motion Compiler 都属于待研究方向，不是已实现能力。缓存命中不等于释放上下文窗口。
 
 本手册的示例源码是标准 SVG/HTML/JavaScript，可以下载后在普通浏览器打开；原生聊天内显示需要客户端支持对应能力。不要将聊天可视化的能力或性能当作公开稳定接口。
+
+## TAGP Avatar Runtime P1 (optional Chrome extension)
+
+The experimental branch `feat/tagp-avatar-p0` includes a local avatar runtime. When explicitly enabled by the user, finish replies with one standalone TAGP/1 JSON command, using the documented schema. With extension version 0.2.0+, an allowlisted VXL asset can be selected as follows:
+
+```text
+TAGP/1 {"show":{"renderer":"vxl","asset":"zep","spin":true,"rotationSpeed":30,"floatSpeed":0.25}}
+```
+
+The renderer is bundled extension code; the model is fixed-catalog binary data. Do not send arbitrary URLs or executable scripts. See [extension README](chrome-extension/README.md). The exact asset must exist locally or in the catalog's remote repository path, and match its size and digest. Existing CRT/sticker/emoji commands remain supported. This does not establish a public ChatGPT integration API.
