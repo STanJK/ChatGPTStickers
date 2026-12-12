@@ -1,0 +1,13 @@
+/* TAGP presentation only: retain text and DOM for the local parser. */
+html:not([data-tagp-show-footers="1"]) [data-tagp-footer="1"] {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
