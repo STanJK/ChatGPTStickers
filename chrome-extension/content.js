@@ -2,7 +2,8 @@
 (function contentMain(){
   "use strict";
   const C=TAGPCore, registry=new Map(), meshes=new Map([["crt",C.mesh(C.crt)]]), textures=new Map();
-  const STORE="tagp.renderer.", SIZE=184, VERSION="0.2.0";
+  const STORE="tagp.renderer.", SIZE=184, HYBRID_HEIGHT=300, VERSION="0.2.1";
+  const usesVxl=s=>s.renderer==="vxl"||s.renderer==="hybrid";
   let vxlBackend=null,vxlLoadToken=0;const vxlMeshes=new Map(),vxlPending=new Map();let vxlInfo={status:"idle",source:null,voxels:null,faces:null,error:null};
   const examinedHistory=new WeakSet(), markedFooters=new WeakMap();
   let assistantCount=0, selectorUsed="none", parseStatus="not scanned", framesDrawn=0, layoutStatus={};
@@ -32,7 +33,7 @@
   Object.assign(hudText.style,{margin:"0",padding:"12px",background:"#121820ed",color:"#b4efd1",border:"1px solid #547868",borderRadius:"8px",font:"12px/1.5 monospace",whiteSpace:"pre-wrap",overflowWrap:"anywhere"});
   hudShadow.append(hudText);document.body.append(hud);
   function debugStatus(){
-    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,asset:state.asset||null,vxl:state.renderer==="vxl"?vxlInfo.status:null,vxlSource:vxlInfo.source,vxlVoxels:vxlInfo.voxels,vxlFaces:vxlInfo.faces,vxlError:vxlInfo.error,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
+    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,asset:state.asset||null,vxl:usesVxl(state)?vxlInfo.status:null,attachment:state.attachment?JSON.stringify(state.attachment):null,vxlSource:vxlInfo.source,vxlVoxels:vxlInfo.voxels,vxlFaces:vxlInfo.faces,vxlError:vxlInfo.error,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
     const data=JSON.stringify(status);
     if(host.dataset.tagpStatus!==data)host.dataset.tagpStatus=data;
     const on=host.dataset.tagpDebug==="1";
@@ -56,7 +57,8 @@
   function setVxlInfo(info){
     vxlInfo={status:"idle",source:null,voxels:null,faces:null,error:null,...info};
     vxlMessage.textContent=info.status==="loading"?"Loading VXL…":info.status==="error"?"VXL unavailable":info.status==="context lost"?"WebGL context lost":"";
-    vxlMessage.style.display=state.renderer==="vxl"&&vxlMessage.textContent?"block":"none";
+    vxlMessage.style.display=usesVxl(state)&&vxlMessage.textContent?"block":"none";
+    vxlCanvas.style.visibility=info.status==="ready"?"visible":"hidden";
   }
   function acquireVxl(id){
     if(vxlMeshes.has(id))return Promise.resolve(vxlMeshes.get(id));
@@ -77,10 +79,10 @@
     setVxlInfo({status:"loading"});debugStatus();
     try{
       const entry=await acquireVxl(id);
-      if(disposed||token!==vxlLoadToken||state.renderer!=="vxl"||state.asset!==id)return;
+      if(disposed||token!==vxlLoadToken||!usesVxl(state)||state.asset!==id)return;
       if(!vxlBackend)vxlBackend=TAGPVXL.createBackend(vxlCanvas);
       setVxlInfo({status:"ready",source:entry.source,voxels:entry.mesh.voxels,faces:entry.mesh.faces});
-      started=performance.now();
+      if(state.renderer==="vxl")started=performance.now();
     }catch(e){
       if(disposed||token!==vxlLoadToken)return;
       setVxlInfo({status:"error",error:String(e.message).slice(0,240)});
@@ -88,18 +90,28 @@
     }
     debugStatus();
   }
+  function configureStage(s){
+    const hybrid=s.renderer==="hybrid",size=hybrid?Math.round(150*s.attachment.scale):SIZE;
+    host.style.height=(hybrid?HYBRID_HEIGHT:SIZE)+"px";
+    Object.assign(canvas.style,{inset:hybrid?"auto 0 0 0":"0",width:SIZE+"px",height:SIZE+"px"});
+    Object.assign(vxlCanvas.style,{inset:hybrid?"auto":"0",left:hybrid?(SIZE-size)/2+"px":"0",
+      top:hybrid?(92-size/2)+"px":"0",width:size+"px",height:size+"px",transform:"none"});
+    vxlMessage.style.top=hybrid?"92px":"50%";
+    symbol.style.top=hybrid?"23px":"9px";
+  }
   function show(s){
     state=s;started=performance.now();lastFrame=0;const token=++vxlLoadToken,isVxl=s.renderer==="vxl";
+    configureStage(s);
     const isDirect=s.renderer==="emoji"||s.renderer==="sticker";
     direct.style.display=isDirect?"flex":"none";
     canvas.style.display=isDirect||isVxl?"none":"block";
-    vxlCanvas.style.display=isVxl?"block":"none";vxlMessage.style.display="none";
+    vxlCanvas.style.display=usesVxl(s)?"block":"none";vxlMessage.style.display="none";
     glyph.style.display=s.renderer==="emoji"?"block":"none";
     img.style.display=s.renderer==="sticker"?"block":"none";
     glyph.textContent=s.renderer==="emoji"?s.emoji:"";
     if(s.renderer==="sticker"){img.src=chrome.runtime.getURL(C.assets[s.sticker]);img.alt=""}else img.removeAttribute("src");
     if(!isDirect&&!isVxl&&s.sticker)texture(s.sticker);
-    if(isVxl)void activateVxl(s.asset,token);else setVxlInfo({status:"idle"});
+    if(usesVxl(s))void activateVxl(s.asset,token);else setVxlInfo({status:"idle"});
     symbol.textContent=s.symbol;symbol.style.opacity="0";
   }
   function shaded(c,a,d,angry){
@@ -108,7 +120,7 @@
     return "rgb("+rgb.map(x=>Math.round(x*l)).join(",")+")";
   }
   function drawModel(t,bob,yaw){
-    const m=getMesh(state.renderer),a=yaw*Math.PI/180,e=state.pitch*Math.PI/180;
+    const m=getMesh(state.renderer==="hybrid"?"crt":state.renderer),a=yaw*Math.PI/180,e=state.pitch*Math.PI/180;
     const ca=Math.cos(a),sa=Math.sin(a),ce=Math.cos(e),se=Math.sin(e),view=[sa*ce,ca*ce,se],scale=SIZE*.36/Math.max(m.radius,.5);
     const project=p=>{
       const [x,y,z]=p.map((v,i)=>v-m.center[i]);
@@ -150,6 +162,15 @@
       ctx.fillStyle=fill;ctx.strokeStyle=fill;ctx.lineWidth=.35;ctx.fill();ctx.stroke();
     }
   }
+  function drawVxl(yaw,pitch,bob,size){
+    const entry=vxlMeshes.get(state.asset);
+    if(!vxlBackend||!entry||vxlInfo.status==="error")return;
+    try{
+      const ok=vxlBackend.draw(entry.mesh,yaw,pitch,bob,size,window.devicePixelRatio||1);
+      if(ok&&vxlInfo.status==="context lost")setVxlInfo({...vxlInfo,status:"ready"});
+      else if(!ok&&vxlInfo.status!=="context lost")setVxlInfo({...vxlInfo,status:"context lost"});
+    }catch(e){setVxlInfo({...vxlInfo,status:"error",error:String(e.message).slice(0,240)})}
+  }
   function frame(now){
     raf=0;
     if(disposed||!visible||document.hidden)return;
@@ -160,16 +181,15 @@
       if(state.renderer==="emoji"||state.renderer==="sticker"){
         direct.style.transform="translate(-50%,-50%) translateY("+bob+"px) rotate("+angle+"deg)";
       }else if(state.renderer==="vxl"){
-        const entry=vxlMeshes.get(state.asset);
-        if(vxlBackend&&entry&&vxlInfo.status!=="error"){
-          try{
-            const ok=vxlBackend.draw(entry.mesh,state.yaw+angle,state.pitch,bob,SIZE,window.devicePixelRatio||1);
-            if(ok&&vxlInfo.status==="context lost")setVxlInfo({...vxlInfo,status:"ready"});
-            else if(!ok&&vxlInfo.status!=="context lost")setVxlInfo({...vxlInfo,status:"context lost"});
-          }catch(e){setVxlInfo({...vxlInfo,status:"error",error:String(e.message).slice(0,240)})}
-        }
+        drawVxl(state.yaw+angle,state.pitch,bob,SIZE);
       }else{
         resizeCanvas();ctx.clearRect(0,0,SIZE,SIZE);drawModel(t,bob,state.yaw+angle);
+        if(state.renderer==="hybrid"){
+          const a=C.attachmentPose(state.attachment,t,bob);
+          // Translate the entire transparent attachment canvas so bobbing doesn't clip its framebuffer.
+          vxlCanvas.style.transform="translateY("+a.bob+"px)";
+          drawVxl(a.yaw,a.pitch,0,a.size);
+        }
       }
       const p=state.symbolLoop?t%4.8:t,opacity=p<.25?p/.25:p<.65?1:p<1.8?1-(p-.65)/1.15:0;
       symbol.style.opacity=state.symbol?String(Math.max(0,Math.min(1,opacity))):"0";
@@ -207,7 +227,7 @@
     candidates.sort((a,b)=>b.right-a.right);
     const anchor=candidates[0],right=vw-24,left=anchor?Math.max(anchor.right,vw*.5)+18:vw,gap=right-left;
     const forced=host.dataset.tagpForce==="1";
-    const reason=forced?"forced":!anchor?"no bounded layout anchor":vh<SIZE+80?"viewport too short":gap<SIZE+12?"insufficient right gutter":"visible";
+    const reason=forced?"forced":!anchor?"no bounded layout anchor":vh<(state.renderer==="hybrid"?HYBRID_HEIGHT:SIZE)+80?"viewport too short":gap<SIZE+12?"insufficient right gutter":"visible";
     visible=forced||reason==="visible";
     host.style.display=visible?"block":"none";
     if(visible){host.style.left=(forced?Math.max(0,vw-SIZE-36):left+(gap-SIZE)/2)+"px";wake()}
@@ -309,7 +329,7 @@
     try{
       const tx=C.transaction(parsed.command,registry);
       if(tx.registered)installProfile(tx.registered,true);
-      if(tx.state)show(tx.state);
+      if(tx.state){show(tx.state);position()}
       parseStatus=tx.state?"accepted show":"accepted register";
       collapseFooter(parsed);
     }catch(e){parseStatus="rejected: "+e.message;console.warn("TAGP: rejected invalid footer",e.message)}
