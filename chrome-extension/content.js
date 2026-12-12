@@ -2,7 +2,8 @@
 (function contentMain(){
   "use strict";
   const C=TAGPCore, registry=new Map(), meshes=new Map([["crt",C.mesh(C.crt)]]), textures=new Map();
-  const STORE="tagp.renderer.", SIZE=184, VERSION="0.1.3";
+  const STORE="tagp.renderer.", SIZE=184, VERSION="0.2.0";
+  let vxlBackend=null,vxlLoadToken=0;const vxlMeshes=new Map(),vxlPending=new Map();let vxlInfo={status:"idle",source:null,voxels:null,faces:null,error:null};
   const examinedHistory=new WeakSet(), markedFooters=new WeakMap();
   let assistantCount=0, selectorUsed="none", parseStatus="not scanned", framesDrawn=0, layoutStatus={};
   let state={...C.defaultState},started=performance.now(),route=location.pathname,lastNode=null,lastLine=null,timer=0,latest=null,visible=false,raf=0,lastFrame=0,disposed=false;
@@ -14,12 +15,15 @@
   Object.assign(stage.style,{position:"relative",width:"100%",height:"100%",overflow:"hidden",background:"transparent",pointerEvents:"none",contain:"layout paint"});
   const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:true});
   Object.assign(canvas.style,{position:"absolute",inset:"0",width:"100%",height:"100%"});
+  const vxlCanvas=document.createElement("canvas"),vxlMessage=document.createElement("div");
+  Object.assign(vxlCanvas.style,{position:"absolute",inset:"0",width:"100%",height:"100%",display:"none"});
+  Object.assign(vxlMessage.style,{position:"absolute",left:"4px",right:"4px",top:"50%",transform:"translateY(-50%)",textAlign:"center",color:"#a9c5b8",font:"12px/1.4 system-ui",textShadow:"0 1px 2px #000",display:"none"});
   const direct=document.createElement("div"),img=document.createElement("img"),glyph=document.createElement("span"),symbol=document.createElement("span");
   Object.assign(direct.style,{position:"absolute",left:"50%",top:"56%",width:"118px",height:"118px",display:"none",alignItems:"center",justifyContent:"center",transformOrigin:"center"});
   Object.assign(img.style,{width:"100%",height:"100%",objectFit:"contain",display:"none"});
   Object.assign(glyph.style,{display:"none",fontSize:"86px",lineHeight:"1",fontFamily:"system-ui, sans-serif",whiteSpace:"nowrap"});
   Object.assign(symbol.style,{position:"absolute",left:"50%",top:"9px",font:"700 28px/1 system-ui, sans-serif",color:"white",textShadow:"0 1px 3px #333",whiteSpace:"nowrap",opacity:"0"});
-  direct.append(img,glyph);stage.append(canvas,direct,symbol);shadow.append(stage);document.body.append(host);
+  direct.append(img,glyph);stage.append(canvas,vxlCanvas,direct,vxlMessage,symbol);shadow.append(stage);document.body.append(host);
   if(!ctx){host.dataset.tagpStatus=JSON.stringify({version:VERSION,error:"Canvas 2D unavailable"});return}
   const hud=document.createElement("div");
   hud.setAttribute("data-tagp-debug-hud","p0");
@@ -28,7 +32,7 @@
   Object.assign(hudText.style,{margin:"0",padding:"12px",background:"#121820ed",color:"#b4efd1",border:"1px solid #547868",borderRadius:"8px",font:"12px/1.5 monospace",whiteSpace:"pre-wrap",overflowWrap:"anywhere"});
   hudShadow.append(hudText);document.body.append(hud);
   function debugStatus(){
-    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
+    const status={version:VERSION,footers:document.documentElement.dataset.tagpShowFooters==="1"?"shown":"collapsed",...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,asset:state.asset||null,vxl:state.renderer==="vxl"?vxlInfo.status:null,vxlSource:vxlInfo.source,vxlVoxels:vxlInfo.voxels,vxlFaces:vxlInfo.faces,vxlError:vxlInfo.error,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
     const data=JSON.stringify(status);
     if(host.dataset.tagpStatus!==data)host.dataset.tagpStatus=data;
     const on=host.dataset.tagpDebug==="1";
@@ -49,16 +53,53 @@
     }
     return textures.get(id).bitmap;
   }
+  function setVxlInfo(info){
+    vxlInfo={status:"idle",source:null,voxels:null,faces:null,error:null,...info};
+    vxlMessage.textContent=info.status==="loading"?"Loading VXL…":info.status==="error"?"VXL unavailable":info.status==="context lost"?"WebGL context lost":"";
+    vxlMessage.style.display=state.renderer==="vxl"&&vxlMessage.textContent?"block":"none";
+  }
+  function acquireVxl(id){
+    if(vxlMeshes.has(id))return Promise.resolve(vxlMeshes.get(id));
+    if(vxlPending.has(id))return vxlPending.get(id);
+    const pending=(async()=>{
+      const response=await chrome.runtime.sendMessage({type:"tagp.vxl.load",asset:id});
+      if(!response?.ok)throw Error(response?.error||"VXL loader unavailable");
+      if(typeof response.base64!=="string"||response.base64.length>2800000)throw Error("VXL payload invalid");
+      const bytes=Uint8Array.from(atob(response.base64),c=>c.charCodeAt(0));
+      const model=TAGPVXL.decode(bytes),mesh=TAGPVXL.makeMesh(model),entry={mesh,source:response.source};
+      vxlMeshes.set(id,entry);return entry;
+    })();
+    vxlPending.set(id,pending);
+    pending.then(()=>vxlPending.delete(id),()=>vxlPending.delete(id));
+    return pending;
+  }
+  async function activateVxl(id,token){
+    setVxlInfo({status:"loading"});debugStatus();
+    try{
+      const entry=await acquireVxl(id);
+      if(disposed||token!==vxlLoadToken||state.renderer!=="vxl"||state.asset!==id)return;
+      if(!vxlBackend)vxlBackend=TAGPVXL.createBackend(vxlCanvas);
+      setVxlInfo({status:"ready",source:entry.source,voxels:entry.mesh.voxels,faces:entry.mesh.faces});
+      started=performance.now();
+    }catch(e){
+      if(disposed||token!==vxlLoadToken)return;
+      setVxlInfo({status:"error",error:String(e.message).slice(0,240)});
+      console.warn("TAGP: VXL load failed",e.message);
+    }
+    debugStatus();
+  }
   function show(s){
-    state=s;started=performance.now();lastFrame=0;
+    state=s;started=performance.now();lastFrame=0;const token=++vxlLoadToken,isVxl=s.renderer==="vxl";
     const isDirect=s.renderer==="emoji"||s.renderer==="sticker";
     direct.style.display=isDirect?"flex":"none";
-    canvas.style.display=isDirect?"none":"block";
+    canvas.style.display=isDirect||isVxl?"none":"block";
+    vxlCanvas.style.display=isVxl?"block":"none";vxlMessage.style.display="none";
     glyph.style.display=s.renderer==="emoji"?"block":"none";
     img.style.display=s.renderer==="sticker"?"block":"none";
     glyph.textContent=s.renderer==="emoji"?s.emoji:"";
     if(s.renderer==="sticker"){img.src=chrome.runtime.getURL(C.assets[s.sticker]);img.alt=""}else img.removeAttribute("src");
-    if(!isDirect&&s.sticker)texture(s.sticker);
+    if(!isDirect&&!isVxl&&s.sticker)texture(s.sticker);
+    if(isVxl)void activateVxl(s.asset,token);else setVxlInfo({status:"idle"});
     symbol.textContent=s.symbol;symbol.style.opacity="0";
   }
   function shaded(c,a,d,angry){
@@ -118,6 +159,15 @@
       const angle=state.spin?t*state.rotationSpeed:0;
       if(state.renderer==="emoji"||state.renderer==="sticker"){
         direct.style.transform="translate(-50%,-50%) translateY("+bob+"px) rotate("+angle+"deg)";
+      }else if(state.renderer==="vxl"){
+        const entry=vxlMeshes.get(state.asset);
+        if(vxlBackend&&entry&&vxlInfo.status!=="error"){
+          try{
+            const ok=vxlBackend.draw(entry.mesh,state.yaw+angle,state.pitch,bob,SIZE,window.devicePixelRatio||1);
+            if(ok&&vxlInfo.status==="context lost")setVxlInfo({...vxlInfo,status:"ready"});
+            else if(!ok&&vxlInfo.status!=="context lost")setVxlInfo({...vxlInfo,status:"context lost"});
+          }catch(e){setVxlInfo({...vxlInfo,status:"error",error:String(e.message).slice(0,240)})}
+        }
       }else{
         resizeCanvas();ctx.clearRect(0,0,SIZE,SIZE);drawModel(t,bob,state.yaw+angle);
       }
@@ -181,35 +231,36 @@
     }
     return {nodes:[],selector:"none"};
   }
+  function trailingParagraph(body){
+    const paragraphs=Array.from(body.querySelectorAll("p")),p=paragraphs.at(-1);
+    if(!p||p.closest("pre,blockquote,li,table")||p.querySelector("a,button,input,textarea,select,img,svg,iframe,code"))return null;
+    try{
+      const tail=body.ownerDocument.createRange();tail.setStartAfter(p);tail.setEnd(body,body.childNodes.length);
+      if(tail.toString().trim())return null;
+    }catch{return null}
+    // textContent avoids soft wrapping / layout-generated line breaks in streamed text.
+    for(const candidate of [p.textContent,p.innerText]){
+      const raw=(candidate||"").trim();
+      if(!raw.startsWith("TAGP/1 "))continue;
+      try{const parsed=C.parseTrailer(raw);if(parsed&&parsed.line===raw)return {p,parsed}}catch{}
+    }
+    return null;
+  }
   function readFooter(node){
-    // Read rendered response text only. Do not scan user messages or private page state.
     const bodies=Array.from(node.querySelectorAll(".markdown,[data-message-content]"));
     const body=node.querySelector("[data-response-body]")||bodies[bodies.length-1]||node;
-    const text=body.innerText||"";
-    const parsed=C.parseTrailer(text);
+    const found=trailingParagraph(body);
+    if(found)return {...found.parsed,body};
+    // Legacy raw text fallback, but never execute a trailing quoted/code example.
+    const parsed=C.parseTrailer(body.innerText||"");
     if(!parsed)return null;
-    // Reject footers embedded in code examples or quotes.
     const excluded=Array.from(body.querySelectorAll("pre,blockquote"));
-    if(excluded.some(el=>(el.innerText||"").trimEnd().endsWith(parsed.line))){
-      const last=Array.from(body.querySelectorAll("p,pre,blockquote")).filter(el=>(el.innerText||"").trim()).pop();
-      if(!last||last.closest("pre,blockquote")||(last.innerText||"").trim()!==parsed.line)return null;
-    }
+    if(excluded.some(el=>[(el.innerText||"").trim(),(el.textContent||"").trim()].some(t=>t.endsWith(parsed.line))))return null;
     return {...parsed,body};
   }
   function footerElement(parsed){
-    const body=parsed.body;
-    // Fail open: only collapse an entire, standalone, trailing paragraph.
-    const paragraphs=Array.from(body.querySelectorAll("p"));
-    const p=paragraphs[paragraphs.length-1];
-    if(!p||p.closest("pre,blockquote,li,table")||(p.innerText||"").trim()!==parsed.line)return null;
-    if(p.querySelector("a,button,input,textarea,select,img,svg,iframe,code"))return null;
-    try{
-      const tail=body.ownerDocument.createRange();
-      tail.setStartAfter(p);
-      tail.setEnd(body,body.childNodes.length);
-      if(tail.toString().trim())return null;
-      return p;
-    }catch{return null}
+    const found=trailingParagraph(parsed.body);
+    return found&&found.parsed.line===parsed.line?found.p:null;
   }
   function collapseFooter(parsed){
     const p=footerElement(parsed);
@@ -285,7 +336,7 @@
     };
     window.addEventListener("keydown",keydown);
     window.addEventListener("resize",resize);document.addEventListener("visibilitychange",visibility);
-    window.addEventListener("pagehide",e=>{if(e.persisted)return;disposed=true;observer.disconnect();clearInterval(poll);clearTimeout(timer);if(raf)cancelAnimationFrame(raf);for(const s of textures.values())s.bitmap?.close();window.removeEventListener("keydown",keydown);window.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility)},{once:true});
+    window.addEventListener("pagehide",e=>{if(e.persisted)return;disposed=true;observer.disconnect();clearInterval(poll);clearTimeout(timer);if(raf)cancelAnimationFrame(raf);for(const s of textures.values())s.bitmap?.close();vxlBackend?.dispose();window.removeEventListener("keydown",keydown);window.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility)},{once:true});
   }
   void init();
 })();
