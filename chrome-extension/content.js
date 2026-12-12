@@ -3,6 +3,7 @@
   "use strict";
   const C=TAGPCore, registry=new Map(), meshes=new Map([["crt",C.mesh(C.crt)]]), textures=new Map();
   const STORE="tagp.renderer.", SIZE=184;
+  let assistantCount=0, selectorUsed="none", parseStatus="not scanned", framesDrawn=0, layoutStatus={};
   let state={...C.defaultState},started=performance.now(),route=location.pathname,lastNode=null,lastLine=null,timer=0,latest=null,visible=false,raf=0,lastFrame=0,disposed=false;
   const host=document.createElement("div");
   host.setAttribute("data-tagp-avatar","p0");host.setAttribute("aria-hidden","true");
@@ -18,7 +19,21 @@
   Object.assign(glyph.style,{display:"none",fontSize:"86px",lineHeight:"1",fontFamily:"system-ui, sans-serif",whiteSpace:"nowrap"});
   Object.assign(symbol.style,{position:"absolute",left:"50%",top:"9px",font:"700 28px/1 system-ui, sans-serif",color:"white",textShadow:"0 1px 3px #333",whiteSpace:"nowrap",opacity:"0"});
   direct.append(img,glyph);stage.append(canvas,direct,symbol);shadow.append(stage);document.body.append(host);
-  if(!ctx){host.remove();return}
+  if(!ctx){host.dataset.tagpStatus=JSON.stringify({error:"Canvas 2D unavailable"});return}
+  const hud=document.createElement("div");
+  hud.setAttribute("data-tagp-debug-hud","p0");
+  Object.assign(hud.style,{position:"fixed",right:"12px",top:"12px",zIndex:"2147483647",pointerEvents:"none",display:"none",maxWidth:"340px"});
+  const hudShadow=hud.attachShadow({mode:"closed"}),hudText=document.createElement("pre");
+  Object.assign(hudText.style,{margin:"0",padding:"12px",background:"#121820ed",color:"#b4efd1",border:"1px solid #547868",borderRadius:"8px",font:"12px/1.5 monospace",whiteSpace:"pre-wrap",overflowWrap:"anywhere"});
+  hudShadow.append(hudText);document.body.append(hud);
+  function debugStatus(){
+    const status={...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
+    const data=JSON.stringify(status);
+    if(host.dataset.tagpStatus!==data)host.dataset.tagpStatus=data;
+    const on=host.dataset.tagpDebug==="1";
+    hud.style.display=on?"block":"none";
+    if(on){const report="TAGP P0.1 / DEBUG\n"+Object.entries(status).map(([k,v])=>k+": "+(v??"-")).join("\n");if(hudText.textContent!==report)hudText.textContent=report}
+  }
   function resizeCanvas(){
     const dpr=Math.min(window.devicePixelRatio||1,2),pixels=Math.round(SIZE*dpr);
     if(canvas.width!==pixels||canvas.height!==pixels){canvas.width=pixels;canvas.height=pixels}
@@ -97,7 +112,7 @@
     raf=0;
     if(disposed||!visible||document.hidden)return;
     if(now-lastFrame>=1000/30){
-      lastFrame=now;
+      lastFrame=now;framesDrawn++;
       const t=(now-started)/1000,bob=state.floatAmplitude*Math.sin(t*2*Math.PI*state.floatSpeed);
       const angle=state.spin?t*state.rotationSpeed:0;
       if(state.renderer==="emoji"||state.renderer==="sticker"){
@@ -114,13 +129,39 @@
   function wake(){if(!raf&&visible&&!document.hidden)raf=requestAnimationFrame(frame)}
   function position(){
     if(!host.isConnected&&document.body)document.body.append(host);
-    const content=latest&&(latest.querySelector(".markdown")||latest);
-    const bounds=content&&content.getBoundingClientRect();
-    const left=bounds?Math.max(bounds.right,innerWidth*.5)+18:innerWidth;
-    const right=innerWidth-24,gap=right-left;
-    visible=!!bounds&&gap>=SIZE+12&&innerHeight>=SIZE+80;
+    if(!hud.isConnected&&document.body)document.body.append(hud);
+    const vw=window.innerWidth,vh=window.innerHeight;
+    const candidates=[];
+    const add=(el,source)=>{
+      if(!el)return;
+      const r=el.getBoundingClientRect();
+      // Skip zero-width nodes, full-page wrappers and off-screen sidebars.
+      if(r.width<180||r.width>Math.min(1100,vw*.82)||r.right<vw*.45||r.left<0||r.right>vw+2)return;
+      candidates.push({right:r.right,source,width:r.width});
+    };
+    if(latest){
+      for(const el of latest.querySelectorAll(".markdown,[data-message-content]"))add(el,"message content");
+      add(latest,"assistant container");
+    }
+    const composer=document.querySelector("main #prompt-textarea,#prompt-textarea,main [contenteditable='true'][role='textbox']");
+    if(composer){
+      let el=composer;
+      // Composer's bounded ancestors give a stable layout anchor for short/new chats.
+      for(let i=0;el&&i<8;i++,el=el.parentElement){
+        if(el===document.body||el.tagName==="MAIN")break;
+        add(el,"composer");
+        if(el.tagName==="FORM")break;
+      }
+    }
+    candidates.sort((a,b)=>b.right-a.right);
+    const anchor=candidates[0],right=vw-24,left=anchor?Math.max(anchor.right,vw*.5)+18:vw,gap=right-left;
+    const forced=host.dataset.tagpForce==="1";
+    const reason=forced?"forced":!anchor?"no bounded layout anchor":vh<SIZE+80?"viewport too short":gap<SIZE+12?"insufficient right gutter":"visible";
+    visible=forced||reason==="visible";
     host.style.display=visible?"block":"none";
-    if(visible){host.style.left=(left+(gap-SIZE)/2)+"px";wake()}
+    if(visible){host.style.left=(forced?Math.max(0,vw-SIZE-36):left+(gap-SIZE)/2)+"px";wake()}
+    else if(raf){cancelAnimationFrame(raf);raf=0}
+    layoutStatus={visible,reason,viewport:vw+"x"+vh,anchor:anchor?.source||"none",anchorRight:anchor?Math.round(anchor.right):null,gap:anchor?Math.round(gap):null,requiredGap:SIZE+12};
   }
   function installProfile(p,persist){
     const old=registry.get(p.id);
@@ -131,23 +172,31 @@
   }
   function scan(){
     if(disposed)return;
-    if(location.pathname!==route){route=location.pathname;lastNode=null;lastLine=null;latest=null;show({...C.defaultState})}
-    const nodes=document.querySelectorAll('[data-message-author-role="assistant"]');
-    latest=nodes.length?nodes[nodes.length-1]:null;
+    if(location.pathname!==route){route=location.pathname;lastNode=null;lastLine=null;latest=null;parseStatus="route changed";show({...C.defaultState})}
+    let nodes=document.querySelectorAll('[data-message-author-role="assistant"]');
+    selectorUsed="data-message-author-role";
+    if(!nodes.length){nodes=document.querySelectorAll('main [data-turn="assistant"]');selectorUsed="data-turn fallback"}
+    assistantCount=nodes.length;latest=nodes.length?nodes[nodes.length-1]:null;
     position();
-    if(!latest)return;
-    // Only examine the last rendered assistant message, not the user's input or hidden network data.
-    const text=latest.innerText||"";
+    if(!latest){parseStatus="no assistant message";debugStatus();return}
+    // Check only the last assistant message. Prefer its last markdown body to avoid action-button labels.
+    const bodies=latest.querySelectorAll(".markdown,[data-message-content]");
+    const body=bodies.length?bodies[bodies.length-1]:null;
     let parsed;
-    try{parsed=C.parseTrailer(text)}catch{return} // partial streaming/invalid footer
-    if(!parsed)return;
-    if(lastNode===latest&&lastLine===parsed.line)return;
+    try{
+      parsed=body?C.parseTrailer(body.innerText||""):null;
+      if(!parsed)parsed=C.parseTrailer(latest.innerText||"");
+    }catch{parseStatus="invalid or streaming JSON";debugStatus();return}
+    if(!parsed){parseStatus="no trailing TAGP/1";debugStatus();return}
+    if(lastNode===latest&&lastLine===parsed.line){debugStatus();return}
     lastNode=latest;lastLine=parsed.line;
     try{
       const tx=C.transaction(parsed.command,registry);
       if(tx.registered)installProfile(tx.registered,true);
       if(tx.state)show(tx.state);
-    }catch(e){console.warn("TAGP: rejected invalid footer",e.message)}
+      parseStatus=tx.state?"accepted show":"accepted register";
+    }catch(e){parseStatus="rejected: "+e.message;console.warn("TAGP: rejected invalid footer",e.message)}
+    debugStatus();
   }
   function schedule(){clearTimeout(timer);timer=setTimeout(scan,220)}
   async function init(){
@@ -159,12 +208,14 @@
       }
     }catch{console.warn("TAGP: registry unavailable")}
     show({...C.defaultState});scan();
-    const observer=new MutationObserver(records=>{if(records.some(r=>!host.contains(r.target)))schedule()});
+    const observer=new MutationObserver(records=>{if(records.some(r=>!host.contains(r.target)&&!hud.contains(r.target)))schedule()});
     observer.observe(document.body,{subtree:true,childList:true,characterData:true});
     const poll=setInterval(scan,700);
-    const resize=()=>position(),visibility=()=>{if(document.hidden&&raf){cancelAnimationFrame(raf);raf=0}else wake()};
+    const resize=()=>{position();debugStatus()},visibility=()=>{if(document.hidden&&raf){cancelAnimationFrame(raf);raf=0}else wake()};
+    const keydown=e=>{if(e.altKey&&e.shiftKey&&e.code==="KeyT"){host.dataset.tagpDebug=host.dataset.tagpDebug==="1"?"0":"1";debugStatus()}};
+    window.addEventListener("keydown",keydown);
     window.addEventListener("resize",resize);document.addEventListener("visibilitychange",visibility);
-    window.addEventListener("pagehide",e=>{if(e.persisted)return;disposed=true;observer.disconnect();clearInterval(poll);clearTimeout(timer);if(raf)cancelAnimationFrame(raf);for(const s of textures.values())s.bitmap?.close();window.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility)},{once:true});
+    window.addEventListener("pagehide",e=>{if(e.persisted)return;disposed=true;observer.disconnect();clearInterval(poll);clearTimeout(timer);if(raf)cancelAnimationFrame(raf);for(const s of textures.values())s.bitmap?.close();window.removeEventListener("keydown",keydown);window.removeEventListener("resize",resize);document.removeEventListener("visibilitychange",visibility)},{once:true});
   }
   void init();
 })();
