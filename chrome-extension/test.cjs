@@ -48,3 +48,18 @@ assert.equal(C.attachmentPose({...hybrid.attachment,floatSpeed:0},3,5).bob,5);
 assert.equal(C.normalizeShow({renderer:"hybrid",asset:"zep",emoji:"👽"},registry).emoji,"👽");
 for(const raw of [{renderer:"hybrid"},{renderer:"hybrid",asset:"unknown"},{renderer:"hybrid",asset:"zep",attachment:{scale:5}},{renderer:"hybrid",asset:"zep",attachment:{rotationSpeed:181}},{renderer:"hybrid",asset:"zep",attachment:{foo:true}},{renderer:"hybrid",asset:"zep",attachment:{spin:"yes"}},{renderer:"vxl",asset:"zep",attachment:{}},{renderer:"crt",attachment:{}},{renderer:"hybrid",asset:"zep",sticker:"tinyengi"}])assert.throws(()=>C.normalizeShow(raw,registry));
 console.log("TAGP P1.1: hybrid protocol tests passed");
+
+const layoutState=C.normalizeShow({"renderer":"hybrid","asset":"zep","sticker":"anon2","spin":false,"yaw":30,"floatSpeed":0.25,"floatAmplitude":3,"layout":{"width":184,"height":250,"body":{"x":92,"y":170,"size":168},"attachment":{"x":92,"y":91,"size":82},"symbol":{"x":92,"y":30,"size":22}},"attachment":{"spin":true,"rotationSpeed":45,"floatSpeed":0.4,"floatAmplitude":2,"inheritBob":false},"symbol":"!","symbolLoop":true,"symbolMotion":{"spin":false,"floatSpeed":0.5,"floatAmplitude":2,"inheritBob":false}},registry);
+assert.equal(layoutState.layout.body.size,168);
+assert.equal(layoutState.layout.attachment.x,92);
+assert.equal(layoutState.layout.attachment.size,82);
+assert.equal(layoutState.layout.symbol.size,22);
+assert.equal(C.normalizeShow({renderer:"hybrid",asset:"zep"},registry).layout.body.y,208);
+assert.equal(C.normalizeShow({renderer:"hybrid",asset:"zep",attachment:{scale:.8}},registry).layout.attachment.size,120);
+assert.equal(C.normalizeShow({renderer:"sticker",sticker:"tinyengi"},registry).layout.body.size,118);
+assert.equal(C.attachmentPose(layoutState.attachment,0,5).bob,0);
+assert.equal(C.attachmentPose(layoutState.attachment,2,0).yaw,120);
+assert.equal(C.symbolPose({...layoutState.symbolMotion,spin:true,rotationSpeed:30},1,5).angle,30);
+assert.equal(C.symbolPose(layoutState.symbolMotion,0,5).bob,0);
+for(const raw of [{layout:{width:20}},{layout:{height:1000}},{layout:{body:{x:-1}}},{layout:{body:{y:999}}},{layout:{body:{size:0}}},{layout:{symbol:{size:100}}},{layout:{attachment:{}}},{layout:{arbitrary:1}},{renderer:"hybrid",asset:"zep",attachment:{inheritBob:1}},{symbolMotion:{spin:1}},{symbolMotion:{rotationSpeed:200}},{symbolMotion:{floatAmplitude:99}},{symbolMotion:{url:"x"}}])assert.throws(()=>C.normalizeShow(raw,registry));
+console.log("TAGP P1.2: absolute scene layout and independent motion tests passed");
