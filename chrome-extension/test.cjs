@@ -37,3 +37,14 @@ if(fs.existsSync(assetPath)){
   console.log("zep.vxl real asset: PASS");
 }else console.log("zep.vxl fixture not present; real asset test skipped");
 console.log("TAGP P1: protocol and invalid file checks passed");
+
+const hybrid=C.normalizeShow({renderer:"hybrid",asset:"zep",sticker:"anon2",attachment:{rotationSpeed:40}},registry);
+assert.equal(hybrid.sticker,"anon2");
+assert.equal(hybrid.spin,false);
+assert.equal(hybrid.attachment.spin,true);
+assert.equal(C.attachmentPose(hybrid.attachment,2,0).yaw,110);
+assert.equal(C.attachmentPose({...hybrid.attachment,spin:false,floatSpeed:0,scale:.8},3,5).size,120);
+assert.equal(C.attachmentPose({...hybrid.attachment,floatSpeed:0},3,5).bob,5);
+assert.equal(C.normalizeShow({renderer:"hybrid",asset:"zep",emoji:"👽"},registry).emoji,"👽");
+for(const raw of [{renderer:"hybrid"},{renderer:"hybrid",asset:"unknown"},{renderer:"hybrid",asset:"zep",attachment:{scale:5}},{renderer:"hybrid",asset:"zep",attachment:{rotationSpeed:181}},{renderer:"hybrid",asset:"zep",attachment:{foo:true}},{renderer:"hybrid",asset:"zep",attachment:{spin:"yes"}},{renderer:"vxl",asset:"zep",attachment:{}},{renderer:"crt",attachment:{}},{renderer:"hybrid",asset:"zep",sticker:"tinyengi"}])assert.throws(()=>C.normalizeShow(raw,registry));
+console.log("TAGP P1.1: hybrid protocol tests passed");
