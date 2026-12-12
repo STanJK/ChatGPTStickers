@@ -103,3 +103,10 @@ Use the existing `hybrid` renderer to combine a CRT face and an overhead VXL att
 TAGP/1 {"show":{"renderer":"hybrid","asset":"zep","sticker":"anon2","spin":false,"attachment":{"spin":true,"rotationSpeed":35,"scale":1}}}
 ```
 Top-level pose/motion applies to the CRT; attachment pose/motion applies to the VXL. Use the documented bounded schema. No additional model data is required.
+
+### Absolute avatar layout (extension 0.2.2+)
+Optional `layout` sets stage width/height and per-component center coordinates (CSS px from stage top-left) and size. The `body` and `attachment` sizes specify square render boxes; `symbol.size` is font size. Existing commands without layout are compatible. Top-level motion controls the body; attachment has its own motion and `inheritBob` (default true); optional `symbolMotion` provides independent spin, rotationSpeed, floatSpeed, floatAmplitude and inheritBob. For a small rotating airship just above a CRT:
+```text
+TAGP/1 {"show":{"renderer":"hybrid","asset":"zep","sticker":"anon2","spin":false,"yaw":30,"floatSpeed":0.25,"floatAmplitude":3,"layout":{"width":184,"height":250,"body":{"x":92,"y":170,"size":168},"attachment":{"x":92,"y":91,"size":82},"symbol":{"x":92,"y":30,"size":22}},"attachment":{"spin":true,"rotationSpeed":45,"floatSpeed":0.4,"floatAmplitude":2,"inheritBob":false},"symbol":"!","symbolLoop":true,"symbolMotion":{"spin":false,"floatSpeed":0.5,"floatAmplitude":2,"inheritBob":false}}}
+```
+Prefer omitted default fields for short replies; use absolute layout when the user requests a particular composition. See the extension README for bounds, defaults, and clipping semantics. No additional renderer source or asset data is transmitted in normal state commands.
