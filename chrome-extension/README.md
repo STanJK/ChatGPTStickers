@@ -65,3 +65,18 @@ The extension cannot force GPT to emit a footer. The user must opt in through cu
 Manual smoke test: load extension; send a prompt requesting the exact example footer; verify right gutter, neutral/angry, sticker/emoji, rotation, float, popup, registration, page reload, another conversation, and a narrow window. Invalid JSON, unknown renderer, invalid bounds, and oversized registrations must leave the previous state unchanged.
 
 ChatGPT's rendered message markup is not a stable public API. The P0 DOM adapter uses the last rendered assistant message and an optional markdown child for layout, so client changes, history virtualization, streaming markup, narrow windows, or external CSP restrictions may require fixes. The browser integration is not yet end-to-end verified. Animated sticker decoding relies on the browser's native img element. No mobile support or arbitrary new shader/JS engine registration in P0. Cross-tab registry conflicts and robust completed-message detection are follow-up work.
+
+### P0.1 debug
+Press Alt+Shift+T in the ChatGPT page to toggle the diagnostic HUD. It reports layout anchor, available/required gutter, assistant selector/count, parser result, active renderer, asset load status, and frame count. You can read the same metadata in the normal page console:
+
+```js
+JSON.parse(document.querySelector('[data-tagp-avatar="p0"]').dataset.tagpStatus)
+```
+
+To isolate the renderer from layout detection, temporarily force display using:
+
+```js
+ document.querySelector('[data-tagp-avatar="p0"]').dataset.tagpForce = "1"
+```
+
+Reset with the same property set to "0" (or refresh). Force mode may overlap conversation content; it is for debugging only. The layout adapter now ignores full-width wrappers and also considers bounded composer ancestors. Actual Chrome DOM integration is still pending manual smoke testing.
