@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TAGP Avatar Runtime",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Local, declarative avatar renderer for ChatGPT response trailers.",
   "permissions": [
     "storage"
@@ -17,7 +17,10 @@
         "chrome-extension/content.js"
       ],
       "run_at": "document_idle",
-      "world": "ISOLATED"
+      "world": "ISOLATED",
+      "css": [
+        "chrome-extension/footer.css"
+      ]
     }
   ],
   "web_accessible_resources": [
