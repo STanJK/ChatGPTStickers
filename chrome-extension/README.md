@@ -102,3 +102,23 @@ If you have rights to distribute the original asset, commit it under `vxl/zep.vx
 
 HUD: version 0.2.0; renderer=vxl; asset=zep; vxl=loading/ready/error/context lost; vxlSource=local/github; vxlVoxels and vxlFaces report geometry counts; vxlError reports failures. Expected geometry for this file: 35841 voxels, 53152 exposed quads. The viewer uses embedded palette, section transforms, and approximate geometry-normal lighting; HVA/VPL/RA2 normal lookup are not implemented. 30 FPS update limit, GPU depth buffer. Real browser integration still requires smoke testing.
 The footer parser also supports complete JSON split across lines, and prioritizes logical text from standalone final paragraphs so visually wrapped commands can be collapsed.
+
+### P1.1 / 0.2.1 — Hybrid CRT + VXL attachment
+
+```text
+TAGP/1 {"show":{"renderer":"hybrid","asset":"zep","sticker":"anon2","spin":false,"attachment":{"spin":true,"rotationSpeed":35,"scale":1},"symbol":"!"}}
+```
+
+Hybrid mode renders the usual CRT (Canvas 2D, including static sticker or emoji screen texture) below an independent VXL WebGL2 canvas. The existing CRT motion, pose and emotion fields control the base. `asset` selects the allowlisted overhead VXL model. The optional `attachment` object is only valid in hybrid mode; fields and defaults:
+
+| Field | Default | Range |
+|---|---:|---|
+| spin | true | boolean |
+| rotationSpeed | 35 | -180..180 degrees/s |
+| yaw | 30 | -360..360 degrees |
+| pitch | 30 | 5..85 degrees |
+| floatSpeed | 0.35 | 0..2 Hz |
+| floatAmplitude | 3 | 0..8 CSS px |
+| scale | 1 | 0.55..1.1 (150px reference canvas) |
+
+The attachment inherits the CRT's vertical bob plus its own offset, with independent yaw and pitch. The transparent viewport grows from 184x184 to 184x300 CSS px, with the attachment above the CRT and symbol above both. This is a layered composition, not a shared 3D depth buffer or physically connected mesh. Existing asset verification, mesh/GPU caches and footer hiding remain unchanged. No new permission or remote executable code. A failed attachment load leaves the CRT visible, with a diagnostic message and HUD error. Switch back to any existing renderer to restore the single-model viewport. Browser visual smoke testing pending.
