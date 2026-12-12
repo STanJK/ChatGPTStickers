@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "TAGP Avatar Runtime",
+  "version": "0.1.0",
+  "description": "Local, declarative avatar renderer for ChatGPT response trailers.",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ],
+      "js": [
+        "chrome-extension/core.js",
+        "chrome-extension/content.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "stickers/anon/reaction-q5.webp",
+        "stickers/anon2/reaction-q15.webp",
+        "stickers/anon2/inline-q12.webp",
+        "stickers/tinyengi-q80.webp",
+        "stickers/jensenwtf.webp"
+      ],
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ]
+    }
+  ]
+}
