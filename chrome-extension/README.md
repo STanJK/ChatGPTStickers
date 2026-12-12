@@ -80,3 +80,6 @@ To isolate the renderer from layout detection, temporarily force display using:
 ```
 
 Reset with the same property set to "0" (or refresh). Force mode may overlap conversation content; it is for debugging only. The layout adapter now ignores full-width wrappers and also considers bounded composer ancestors. Actual Chrome DOM integration is still pending manual smoke testing.
+
+### P0.2 response discovery
+Version 0.1.2 prioritizes the response container observed in the desktop client and reads only its rendered response body. Legacy selectors and markdown-body fallback remain supported. No changes to the gutter layout or renderer. The HUD includes the installed runtime version; after pulling, reload the extension and refresh the tab. DOM compatibility is still experimental; the latest mounted response may not be the latest historical turn when the page virtualizes older content. Do not disable CSP or other browser security controls to troubleshoot. To copy diagnostics without unrelated console logs, use `copy(document.querySelector('[data-tagp-avatar="p0"]')?.dataset.tagpStatus ?? 'TAGP not loaded')` in DevTools.
