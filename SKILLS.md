@@ -96,3 +96,10 @@ TAGP/1 {"show":{"renderer":"vxl","asset":"zep","spin":true,"rotationSpeed":30,"f
 ```
 
 The renderer is bundled extension code; the model is fixed-catalog binary data. Do not send arbitrary URLs or executable scripts. See [extension README](chrome-extension/README.md). The exact asset must exist locally or in the catalog's remote repository path, and match its size and digest. Existing CRT/sticker/emoji commands remain supported. This does not establish a public ChatGPT integration API.
+
+### Hybrid avatar (extension 0.2.1+)
+Use the existing `hybrid` renderer to combine a CRT face and an overhead VXL attachment. Both animate locally and independently.
+```text
+TAGP/1 {"show":{"renderer":"hybrid","asset":"zep","sticker":"anon2","spin":false,"attachment":{"spin":true,"rotationSpeed":35,"scale":1}}}
+```
+Top-level pose/motion applies to the CRT; attachment pose/motion applies to the VXL. Use the documented bounded schema. No additional model data is required.
