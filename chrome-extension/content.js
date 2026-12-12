@@ -182,7 +182,8 @@
   }
   function readFooter(node){
     // Read rendered response text only. Do not scan user messages or private page state.
-    const body=node.querySelector("[data-response-body]")||node;
+    const bodies=Array.from(node.querySelectorAll(".markdown,[data-message-content]"));
+    const body=node.querySelector("[data-response-body]")||bodies[bodies.length-1]||node;
     const text=body.innerText||"";
     const parsed=C.parseTrailer(text);
     if(!parsed)return null;
