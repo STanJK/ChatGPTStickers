@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="100" height="100">
+  <g>
+    <image x="24" y="23.333" width="32" height="33.333" href="data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAADwBACdASoYABkAP2WmzVuzLKokKAqqYCyJYwDAKBEcynMM+ohtHppTbuYCc/sdDAAA/oq2nkukQdB9UzWgcxo2y7rIBN6WNXwOHaEDJnQK85gcGUnCt/EsgkWFgP/xl9B9C4hHhvv7zroAAAA="/>
+    <animateTransform attributeName="transform" type="rotate" values="0 40 40;0 40 40;720 40 40;720 40 40" keyTimes="0;0.35;0.65;1" dur="2.5s" repeatCount="indefinite"/>
+  </g>
+</svg>

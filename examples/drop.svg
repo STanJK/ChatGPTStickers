@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 160" width="180" height="192">
+  <path d="M8 150 H142" stroke="currentColor" stroke-opacity=".3"/>
+  <g>
+    <animateTransform attributeName="transform" type="translate" values="36 26;43 29.4;50 39.4;57 56.2;64 79.8;71 110;74.5 127.7;78 124.2;81 122.8;84 123.5;86.5 126.2;88.5 129;90 131.7;91 131;92 132.2;93 134;93.5 132.9;94 134;94.2 133.7;94.3 134;94.3 134" keyTimes="0;0.04;0.08;0.12;0.16;0.2;0.22;0.24;0.26;0.28;0.3;0.32;0.34;0.36;0.38;0.4;0.432;0.464;0.5;0.56;1" dur="2.5s" repeatCount="indefinite"/>
+    <g>
+      <animateTransform attributeName="transform" type="rotate" values="45;43.4;41.7;40.1;38.5;36.8;36;28;20;12;4;-3;-9;-12;-7;0;4;0;-1;0;0" keyTimes="0;0.04;0.08;0.12;0.16;0.2;0.22;0.24;0.26;0.28;0.3;0.32;0.34;0.36;0.38;0.4;0.432;0.464;0.5;0.56;1" dur="2.5s" repeatCount="indefinite"/>
+      <image x="-16" y="-16" width="32" height="32" preserveAspectRatio="none" href="data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAADwBACdASoYABkAP2WmzVuzLKokKAqqYCyJYwDAKBEcynMM+ohtHppTbuYCc/sdDAAA/oq2nkukQdB9UzWgcxo2y7rIBN6WNXwOHaEDJnQK85gcGUnCt/EsgkWFgP/xl9B9C4hHhvv7zroAAAA="/>
+    </g>
+  </g>
+</svg>

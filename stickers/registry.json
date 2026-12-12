@@ -25,7 +25,10 @@
           "bytes": 316,
           "sha256": "10393999e3c813b7c9e3b3c4ca5cda58248cb79fbc980bfcaa1d9175b09551a2"
         }
-      }
+      },
+      "aliases": [
+        "TAGP-001"
+      ]
     },
     {
       "id": "anon2",
@@ -64,6 +67,70 @@
           "quality": 12,
           "bytes": 128,
           "sha256": "7f367a1c48081f51afeaacd4a63f939572271cfac4f463f2e0fab1483dd49b55"
+        }
+      },
+      "aliases": [
+        "TAGP-002"
+      ]
+    },
+    {
+      "id": "tinyengi",
+      "meaning": "庆祝、得意、荒谬地持续跳舞；工程成功时的反应",
+      "tags": [
+        "TF2",
+        "engineer",
+        "dance",
+        "celebration"
+      ],
+      "source": "tinyengi.gif",
+      "variants": {
+        "reaction": {
+          "path": "tinyengi-q80.webp",
+          "sample": [
+            44,
+            33
+          ],
+          "display": [
+            44,
+            33
+          ],
+          "quality": 80,
+          "bytes": 83962,
+          "sha256": "eb6455b330c315dc250b0f9f5d17cd66bd72061305e3bb620c8fea387cd1c023",
+          "animated": true,
+          "frames": 215,
+          "duration_ms": 8600,
+          "loop": 0
+        }
+      }
+    },
+    {
+      "id": "jensenwtf",
+      "meaning": "努力维持严肃、疑惑、逐渐绷不住；技术评审中的无声反应",
+      "tags": [
+        "Jensen",
+        "wtf",
+        "confused",
+        "reaction"
+      ],
+      "variants": {
+        "reaction": {
+          "path": "jensenwtf.webp",
+          "sample": [
+            75,
+            80
+          ],
+          "display": [
+            75,
+            80
+          ],
+          "quality": 40,
+          "bytes": 44054,
+          "sha256": "247cf75f8403faffa55525c6ae75e0e556224301399e8208f0e5f5de3f7e0020",
+          "animated": true,
+          "frames": 172,
+          "duration_ms": 7233,
+          "loop": 0
         }
       }
     }

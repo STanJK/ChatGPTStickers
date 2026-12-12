@@ -1,5 +1,13 @@
 # 新会话接力：ChatGPTStickers / TAGP
 
+当前入口（2026-12-12）：先读 [根目录 SKILLS.md](../SKILLS.md)，再按需查看 [P0–P5 实验记录](EXPERIMENTS.md) 和 [注册表](../stickers/registry.json)。普通反应优先直接引用远程 WebP / Animated WebP；程序化运动采用 128 B 自包含纹理 + 支持的标准 SVG 或 Canvas。独立示例见 [examples](../examples/README.md)。
+
+已验证：普通远程图片、动图播放、内嵌纹理旋转、45° 落体近似、实时边界反弹、碰撞 Tint，以及 Canvas 全帧清除修复本次残影。外链在 SVG/交互 HTML/Canvas 中曾失败；尊重客户端限制。不要一次加载整个库，也不要声称历史媒体成本为零。新会话先按 SKILLS 中的冒烟测试执行。
+
+以下为早期 P0–P1 接力记录（保留原始技术信息；后续方向以上述新文档为准）：
+
+# 新会话接力：ChatGPTStickers / TAGP
+
 ## 目标
 无浏览器扩展，研究用尽量少的模型输出 token 显示自定义表情包。优先语义可辨认性、响应延迟与上下文占用，非像素保真。
 

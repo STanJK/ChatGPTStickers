@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAGP — DVD / Anon Collision</title>
+<style>
+body{margin:20px auto;padding:0 12px;max-width:900px;font:14px system-ui;background:#151515;color:#eee}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid #666;border-radius:4px}
+label,button{margin-right:12px} p{color:#aaa}
+</style>
+</head>
+<body>
+<h1>TAGP · Collision</h1>
+<label>Sprite <select id="mode"><option value="anon">Anon</option><option value="dvd">DVD</option></select></label>
+<label><input id="tint" type="checkbox" checked>Collision tint</label>
+<button id="pause">Pause</button>
+<button id="reset">Reset</button>
+<p id="status">Loading embedded texture…</p>
+<canvas id="screen" width="800" height="450"></canvas>
+<p>16:9 · runtime collision detection · no keyframes · full-frame repaint</p>
+<script>
+"use strict";
+const canvas=document.getElementById("screen"),ctx=canvas.getContext("2d",{alpha:false});
+const mode=document.getElementById("mode"),tint=document.getElementById("tint"),status=document.getElementById("status"),pause=document.getElementById("pause");
+const img=new Image();
+const palette=["#ff9999","#99bbff","#99ffaa","#ffe799","#dd99ff","#99ffee"];
+let ready=false,failed=false,x=20,y=20,vx=180,vy=130,last=0,c=-1,hits=0,running=true;
+img.onload=()=>{ready=true};
+img.onerror=()=>{failed=true};
+img.src="data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAADwBACdASoYABkAP2WmzVuzLKokKAqqYCyJYwDAKBEcynMM+ohtHppTbuYCc/sdDAAA/oq2nkukQdB9UzWgcxo2y7rIBN6WNXwOHaEDJnQK85gcGUnCt/EsgkWFgP/xl9B9C4hHhvv7zroAAAA=";
+function reset(){x=20;y=20;vx=180;vy=130;last=0;c=-1;hits=0}
+document.getElementById("reset").onclick=reset;
+mode.onchange=reset;
+pause.onclick=()=>{running=!running;last=0;pause.textContent=running?"Pause":"Resume"};
+function axis(p,v,dt,max){
+  p+=v*dt;let hit=false;
+  while(p<0||p>max){
+    if(p<0){p=-p;v=Math.abs(v)}
+    else{p=2*max-p;v=-Math.abs(v)}
+    hit=true;
+  }
+  return [p,v,hit];
+}
+function tick(t){
+  const dt=last&&running?Math.min((t-last)/1000,.05):0;last=t;
+  const isDVD=mode.value==="dvd",w=isDVD?100:48,h=50;
+  let hx,hy;
+  [x,vx,hx]=axis(x,vx,dt,canvas.width-w);
+  [y,vy,hy]=axis(y,vy,dt,canvas.height-h);
+  if(hx||hy){hits++;c=(c+1)%palette.length}
+  ctx.globalCompositeOperation="source-over";
+  ctx.fillStyle="#202020";ctx.fillRect(0,0,canvas.width,canvas.height);
+  if(isDVD){
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle=tint.checked&&c>=0?palette[c]:"#e4c438";
+    ctx.textAlign="center";ctx.font="italic 900 31px Arial";
+    ctx.fillText("DVD",50,29);
+    ctx.beginPath();ctx.ellipse(50,37,42,7,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#202020";ctx.beginPath();ctx.ellipse(50,37,11,2,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }else if(ready){
+    ctx.drawImage(img,x,y,w,h);
+    if(tint.checked&&c>=0){
+      ctx.globalCompositeOperation="multiply";
+      ctx.fillStyle=palette[c];ctx.fillRect(x,y,w,h);
+      ctx.globalCompositeOperation="source-over";
+    }
+  }else{
+    ctx.strokeStyle="#999";ctx.strokeRect(x,y,w,h);
+  }
+  status.textContent="Collisions: "+hits+" · "+(failed?"Texture failed":ready?"Embedded texture ready":"Loading texture");
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

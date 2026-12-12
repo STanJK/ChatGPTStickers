@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 200" width="180" height="200">
+  <g transform="translate(90 100)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 -45;0 45;0 -45" dur="2.4s" repeatCount="indefinite"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="2s" repeatCount="indefinite"/>
+        <g>
+          <animateTransform attributeName="transform" type="scale" values=".35;1.8;.35" dur="2.8s" repeatCount="indefinite"/>
+          <image x="-24" y="-25" width="48" height="50" href="data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAADwBACdASoYABkAP2WmzVuzLKokKAqqYCyJYwDAKBEcynMM+ohtHppTbuYCc/sdDAAA/oq2nkukQdB9UzWgcxo2y7rIBN6WNXwOHaEDJnQK85gcGUnCt/EsgkWFgP/xl9B9C4hHhvv7zroAAAA="/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
