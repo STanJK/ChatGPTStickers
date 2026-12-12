@@ -2,11 +2,11 @@
 (function contentMain(){
   "use strict";
   const C=TAGPCore, registry=new Map(), meshes=new Map([["crt",C.mesh(C.crt)]]), textures=new Map();
-  const STORE="tagp.renderer.", SIZE=184;
+  const STORE="tagp.renderer.", SIZE=184, VERSION="0.1.2";
   let assistantCount=0, selectorUsed="none", parseStatus="not scanned", framesDrawn=0, layoutStatus={};
   let state={...C.defaultState},started=performance.now(),route=location.pathname,lastNode=null,lastLine=null,timer=0,latest=null,visible=false,raf=0,lastFrame=0,disposed=false;
   const host=document.createElement("div");
-  host.setAttribute("data-tagp-avatar","p0");host.setAttribute("aria-hidden","true");
+  host.setAttribute("data-tagp-avatar","p0");host.setAttribute("aria-hidden","true");host.dataset.tagpVersion=VERSION;host.dataset.tagpStatus=JSON.stringify({version:VERSION,phase:"boot"});
   Object.assign(host.style,{position:"fixed",top:"54%",transform:"translateY(-50%)",width:SIZE+"px",height:SIZE+"px",pointerEvents:"none",zIndex:"100",display:"none",background:"transparent"});
   const shadow=host.attachShadow({mode:"closed"});
   const stage=document.createElement("div");
@@ -19,7 +19,7 @@
   Object.assign(glyph.style,{display:"none",fontSize:"86px",lineHeight:"1",fontFamily:"system-ui, sans-serif",whiteSpace:"nowrap"});
   Object.assign(symbol.style,{position:"absolute",left:"50%",top:"9px",font:"700 28px/1 system-ui, sans-serif",color:"white",textShadow:"0 1px 3px #333",whiteSpace:"nowrap",opacity:"0"});
   direct.append(img,glyph);stage.append(canvas,direct,symbol);shadow.append(stage);document.body.append(host);
-  if(!ctx){host.dataset.tagpStatus=JSON.stringify({error:"Canvas 2D unavailable"});return}
+  if(!ctx){host.dataset.tagpStatus=JSON.stringify({version:VERSION,error:"Canvas 2D unavailable"});return}
   const hud=document.createElement("div");
   hud.setAttribute("data-tagp-debug-hud","p0");
   Object.assign(hud.style,{position:"fixed",right:"12px",top:"12px",zIndex:"2147483647",pointerEvents:"none",display:"none",maxWidth:"340px"});
@@ -27,12 +27,12 @@
   Object.assign(hudText.style,{margin:"0",padding:"12px",background:"#121820ed",color:"#b4efd1",border:"1px solid #547868",borderRadius:"8px",font:"12px/1.5 monospace",whiteSpace:"pre-wrap",overflowWrap:"anywhere"});
   hudShadow.append(hudText);document.body.append(hud);
   function debugStatus(){
-    const status={...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
+    const status={version:VERSION,...layoutStatus,assistantCount,selector:selectorUsed,parser:parseStatus,renderer:state.renderer,sticker:state.sticker||null,texture:state.sticker?(state.renderer==="sticker"?(img.complete?(img.naturalWidth?"ready":"failed"):"loading"):(textures.get(state.sticker)?.failed?"failed":textures.get(state.sticker)?.bitmap?"ready":"loading")):null,registry:registry.size,frames:framesDrawn};
     const data=JSON.stringify(status);
     if(host.dataset.tagpStatus!==data)host.dataset.tagpStatus=data;
     const on=host.dataset.tagpDebug==="1";
     hud.style.display=on?"block":"none";
-    if(on){const report="TAGP P0.1 / DEBUG\n"+Object.entries(status).map(([k,v])=>k+": "+(v??"-")).join("\n");if(hudText.textContent!==report)hudText.textContent=report}
+    if(on){const report="TAGP "+VERSION+" / DEBUG\n"+Object.entries(status).map(([k,v])=>k+": "+(v??"-")).join("\n");if(hudText.textContent!==report)hudText.textContent=report}
   }
   function resizeCanvas(){
     const dpr=Math.min(window.devicePixelRatio||1,2),pixels=Math.round(SIZE*dpr);
@@ -170,23 +170,40 @@
     registry.set(p.id,p);
     if(persist)chrome.storage.local.set({[STORE+p.id]:p}).catch(()=>console.warn("TAGP: renderer persistence failed"));
   }
+  function findLatestResponse(){
+    // Prefer the observed top-level response wrapper; retain legacy selectors.
+    const selectors=["[data-final-response]",'[data-message-author-role="assistant"]','[data-turn="assistant"]'];
+    for(const selector of selectors){
+      const all=Array.from(document.querySelectorAll(selector));
+      const nodes=all.filter(el=>!el.parentElement?.closest(selector)&&!el.closest('[hidden],[aria-hidden="true"]'));
+      if(nodes.length)return {nodes,selector};
+    }
+    return {nodes:[],selector:"none"};
+  }
+  function readFooter(node){
+    // Read rendered response text only. Do not scan user messages or private page state.
+    const body=node.querySelector("[data-response-body]")||node;
+    const text=body.innerText||"";
+    const parsed=C.parseTrailer(text);
+    if(!parsed)return null;
+    // Reject footers embedded in code examples or quotes.
+    const excluded=Array.from(body.querySelectorAll("pre,blockquote"));
+    if(excluded.some(el=>(el.innerText||"").trimEnd().endsWith(parsed.line))){
+      const last=Array.from(body.querySelectorAll("p,pre,blockquote")).filter(el=>(el.innerText||"").trim()).pop();
+      if(!last||last.closest("pre,blockquote")||(last.innerText||"").trim()!==parsed.line)return null;
+    }
+    return parsed;
+  }
   function scan(){
     if(disposed)return;
     if(location.pathname!==route){route=location.pathname;lastNode=null;lastLine=null;latest=null;parseStatus="route changed";show({...C.defaultState})}
-    let nodes=document.querySelectorAll('[data-message-author-role="assistant"]');
-    selectorUsed="data-message-author-role";
-    if(!nodes.length){nodes=document.querySelectorAll('main [data-turn="assistant"]');selectorUsed="data-turn fallback"}
+    const result=findLatestResponse(),nodes=result.nodes;
+    selectorUsed=result.selector;
     assistantCount=nodes.length;latest=nodes.length?nodes[nodes.length-1]:null;
     position();
     if(!latest){parseStatus="no assistant message";debugStatus();return}
-    // Check only the last assistant message. Prefer its last markdown body to avoid action-button labels.
-    const bodies=latest.querySelectorAll(".markdown,[data-message-content]");
-    const body=bodies.length?bodies[bodies.length-1]:null;
     let parsed;
-    try{
-      parsed=body?C.parseTrailer(body.innerText||""):null;
-      if(!parsed)parsed=C.parseTrailer(latest.innerText||"");
-    }catch{parseStatus="invalid or streaming JSON";debugStatus();return}
+    try{parsed=readFooter(latest)}catch{parseStatus="invalid or streaming JSON";debugStatus();return}
     if(!parsed){parseStatus="no trailing TAGP/1";debugStatus();return}
     if(lastNode===latest&&lastLine===parsed.line){debugStatus();return}
     lastNode=latest;lastLine=parsed.line;
