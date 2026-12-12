@@ -18,3 +18,22 @@ assert.throws(()=>C.transaction({register:{...profile,boxes:[[0,0,0,2,2,2,"#ff00
 assert.throws(()=>C.normalizeShow({renderer:"crt",sticker:"tinyengi"},registry));
 assert.equal(C.normalizeShow({renderer:"sticker",sticker:"tinyengi"},registry).sticker,"tinyengi");
 console.log("TAGP P0: 14 assertions passed");
+
+const vxl=require("./vxl.js");
+const state=C.transaction(C.parseTrailer('TAGP/1 {"show":\n{"renderer":"vxl","asset":"zep","spin":true}}').command,registry).state;
+assert.equal(state.asset,"zep");
+assert.throws(()=>C.normalizeShow({renderer:"vxl",asset:"https://example.com/zep.vxl"},registry));
+assert.throws(()=>C.normalizeShow({renderer:"vxl",asset:"zep",sticker:"anon2"},registry));
+assert.throws(()=>C.normalizeShow({renderer:"crt",asset:"zep"},registry));
+assert.throws(()=>vxl.decode(new Uint8Array(922)));
+const fs=require("node:fs"),path=require("node:path");
+const assetPath=path.join(__dirname,"../vxl/zep.vxl");
+if(fs.existsSync(assetPath)){
+  const bytes=fs.readFileSync(assetPath);
+  assert.equal(require("node:crypto").createHash("sha256").update(bytes).digest("hex"),"29d1b0812553fb09889f41481b8315c65740b09b11d6c799e03562f6a91de1ba");
+  const model=vxl.decode(bytes),mesh=vxl.makeMesh(model);
+  assert.equal(model.total,35841);
+  assert.equal(mesh.faces,53152);
+  console.log("zep.vxl real asset: PASS");
+}else console.log("zep.vxl fixture not present; real asset test skipped");
+console.log("TAGP P1: protocol and invalid file checks passed");
